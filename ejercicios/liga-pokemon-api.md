@@ -638,7 +638,7 @@ return ResponseEntity.noContent().build();          // 204 No Content, sin cuerp
 
 > **Convención de esta práctica.** `ResponseEntity` **no es obligatorio**: si un método devuelve directamente el DTO, Spring responde 200 OK (como en los ejemplos de [De MVC a API REST](../conceptos/de-mvc-a-api-rest.md)). Aun así, en esta práctica **todos los endpoints devuelven `ResponseEntity`**, para que el código de estado se vea siempre en el propio método y todos los controladores sigan el mismo patrón.
 >
-> Los errores (404, 400, 409...) **no** se devuelven con `ResponseEntity` desde el controlador: se lanza una excepción y la gestiona un manejador centralizado (paso 5).
+> Los errores 404 (Not Found), 400 (Bad Request), 409 (Conflict)... **no** se devuelven con `ResponseEntity` desde el controlador: se lanza una excepción y la gestiona un manejador centralizado (paso 5).
 
 ### 3.5. Primera sorpresa: devolver la entidad
 
