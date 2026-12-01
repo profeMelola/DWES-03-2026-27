@@ -741,7 +741,7 @@ public class EntrenadorMapper {
 
 ```java
 @RestController
-@RequestMapping("/api/entrenadores")
+@RequestMapping("/api/v1/entrenadores")
 @RequiredArgsConstructor
 public class EntrenadorRestController {
 
@@ -759,7 +759,7 @@ public class EntrenadorRestController {
 }
 
 @RestController
-@RequestMapping("/api/pokemon")
+@RequestMapping("/api/v1/pokemon")
 @RequiredArgsConstructor
 public class PokemonRestController {
 
@@ -782,6 +782,16 @@ public class PokemonRestController {
 }
 ```
 
+> **Versionamos la API desde el principio.** Todas las rutas empiezan por `/api/v1/`:
+>
+> ```java
+> @RequestMapping("/api/v1/entrenadores")
+> ```
+>
+> La versión es solo parte de la URL: no hace falta configuración. Si un día cambiamos la API de forma que rompa a los clientes que ya la usan (renombrar un campo del JSON, quitar un endpoint...), creamos `/api/v2/...` y los clientes antiguos siguen usando la v1 sin enterarse. Si solo añadimos cosas (un endpoint nuevo, un campo más en el JSON), no hace falta cambiar de versión. Lo vimos en la regla 8 de [API-REST.md](../conceptos/API-REST.md).
+>
+> Spring Boot 4 trae además un **versionado nativo** (atributo `version` en `@GetMapping` y propiedades `spring.mvc.apiversion.*`), útil cuando conviven muchas versiones o la versión viaja en una cabecera. Con una sola versión, la escribimos en la ruta.
+
 > `ResponseEntity` está en el paquete `org.springframework.http`.
 
 > **¿`/api/pokemon` o `/api/pokemons`?** La regla 3 de [API-REST.md](../conceptos/API-REST.md) dice que las colecciones van en plural. "Pokémon" es invariable (un Pokémon, dos Pokémon), así que la URL es `/api/pokemon`. PokeAPI hace lo mismo.
@@ -792,19 +802,19 @@ Crea `liga.http` en la raíz del proyecto:
 
 ```http
 ### Listar entrenadores
-GET http://localhost:8080/api/entrenadores
+GET http://localhost:8080/api/v1/entrenadores
 
 ### Listar Pokémon
-GET http://localhost:8080/api/pokemon
+GET http://localhost:8080/api/v1/pokemon
 
 ### Consultar un Pokémon
-GET http://localhost:8080/api/pokemon/1
+GET http://localhost:8080/api/v1/pokemon/1
 
 ### Pokémon que no existe
-GET http://localhost:8080/api/pokemon/999
+GET http://localhost:8080/api/v1/pokemon/999
 ```
 
-Respuesta esperada de `GET /api/pokemon/1`:
+Respuesta esperada de `GET /api/v1/pokemon/1`:
 
 ```json
 {
@@ -819,12 +829,12 @@ Respuesta esperada de `GET /api/pokemon/1`:
 
 La última petición devuelve un **500**: es la sorpresa del punto 8 de [De MVC a API REST](../conceptos/de-mvc-a-api-rest.md). La resolveremos en el paso 5.
 
-> **AVANZADO. Cuenta las `select`.** Lanza `GET /api/entrenadores` y cuenta las `select` que aparecen en la consola: una para los entrenadores y... ¿cuántas más? ¿Por qué? **Apúntalo**: es el famoso **problema N+1**, y lo resolveremos en el paso 10.
+> **AVANZADO. Cuenta las `select`.** Lanza `GET /api/v1/entrenadores` y cuenta las `select` que aparecen en la consola: una para los entrenadores y... ¿cuántas más? ¿Por qué? **Apúntalo**: es el famoso **problema N+1**, y lo resolveremos en el paso 10.
 
 ### Retos del paso 3
 
-1. Añade `GET /api/entrenadores/{id}`, que devuelva 500 de momento si el entrenador no existe.
-2. Añade `GET /api/entrenadores/{id}/pokemon` con los Pokémon de un entrenador. Fíjate en la URL: es un **subrecurso** (regla 3 de [API-REST.md](../conceptos/API-REST.md)). Pista: puedes añadir a `PokemonRepository` un método `List<Pokemon> findByEntrenadorId(Long entrenadorId)`.
+1. Añade `GET /api/v1/entrenadores/{id}`, que devuelva 500 de momento si el entrenador no existe.
+2. Añade `GET /api/v1/entrenadores/{id}/pokemon` con los Pokémon de un entrenador. Fíjate en la URL: es un **subrecurso** (regla 3 de [API-REST.md](../conceptos/API-REST.md)). Pista: puedes añadir a `PokemonRepository` un método `List<Pokemon> findByEntrenadorId(Long entrenadorId)`.
 3. ¿Qué devuelve el reto anterior para Hugo? ¿Y para un entrenador que no existe? ¿Deberían ser iguales?
 
 ---
@@ -837,9 +847,9 @@ Esto es lo que se construye en cada paso. Se irá redactando a medida que avance
 
 | Operación | Petición | Código | Respuesta del controlador |
 |---|---|---|---|
-| Capturar un Pokémon | `POST /api/pokemon` | 201 Created | `ResponseEntity.created(uri).body(dto)` |
-| Cambiar apodo o nivel | `PUT /api/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
-| Liberar un Pokémon | `DELETE /api/pokemon/{id}` | 204 No Content | `ResponseEntity.noContent().build()` |
+| Capturar un Pokémon | `POST /api/v1/pokemon` | 201 Created | `ResponseEntity.created(uri).body(dto)` |
+| Cambiar apodo o nivel | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
+| Liberar un Pokémon | `DELETE /api/v1/pokemon/{id}` | 204 No Content | `ResponseEntity.noContent().build()` |
 
 `PokemonRequest` con validaciones: nivel entre 1 y 100 (`@Min`, `@Max`), especie obligatoria, entrenador existente. Aparece `toModelEntity` en el mapper. La URI del recurso creado (cabecera `Location`) se construye con `ServletUriComponentsBuilder`.
 
