@@ -400,7 +400,7 @@ public class Usuario {
 | `Set` en vez de `List` | Un usuario no puede tener el mismo rol dos veces. |
 | `fetch = FetchType.EAGER` | Al cargar un usuario se cargan **siempre** sus roles. Lo explicamos ahora. |
 
-> Como `Usuario` tiene `@JoinTable`, es el **lado propietario** de la relación: para darle un rol a un usuario, se añade el rol a `usuario.getRoles()`.
+> Como `Usuario` tiene `@JoinTable`, es el **lado propietario** de la relación
 
 > `password` mide 60 porque guardaremos la contraseña cifrada con **BCrypt**, como en la práctica de Spring Security.
 
