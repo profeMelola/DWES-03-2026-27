@@ -352,7 +352,8 @@ public class Rol {
     @EqualsAndHashCode.Include
     @Column(nullable = false, unique = true, length = 20)
     private String nombre;
-}```
+}
+```
 
 `Rol` no sabe qué usuarios lo tienen: la relación es **unidireccional**. Nunca vamos a necesitar "dame los usuarios del rol ADMIN" desde Java, así que no añadimos esa lista.
 
