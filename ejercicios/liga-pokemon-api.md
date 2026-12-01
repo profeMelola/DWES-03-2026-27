@@ -663,6 +663,10 @@ Abre http://localhost:8080/api/entrenadores en el navegador.
 
 **¿Qué ha pasado?** Fíjate en el JSON (si llega a mostrarse) y en el error de la consola: Jackson convierte el entrenador, entra en `pokemon`, convierte cada Pokémon, entra en su `entrenador`, vuelve a entrar en `pokemon`... Es una **recursión infinita**, el mismo problema que con `@Data` y `toString()`, pero ahora al generar el JSON.
 
+Jackson convierte un objeto a JSON llamando a sus getters. Cada getX() público se convierte en un campo "x" del JSON.
+@Getter de Lombok genera getPokemon() en Entrenador y getEntrenador() en Pokemon. Jackson los llama todos.
+Como la relación es bidireccional, los getters forman un ciclo: entrenador → getPokemon() → cada Pokémon → getEntrenador() → el mismo entrenador → getPokemon()... sin fin.
+
 > El mensaje de la consola puede no decir "recursión infinita". Jackson corta antes con un error del tipo `Document nesting depth (1001) exceeds the maximum allowed (1000)`: el JSON se ha anidado más de 1000 niveles. Es el mismo problema.
 
 Hay soluciones con anotaciones de Jackson (`@JsonIgnore`, `@JsonManagedReference`...), pero mezclan el JSON con la entidad. Nosotros ya tenemos la solución de verdad: **la API devuelve DTO, nunca entidades**.
