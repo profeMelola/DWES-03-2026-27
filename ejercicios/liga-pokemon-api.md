@@ -41,7 +41,7 @@ Dentro de la Fase I, cuando aparece algo que se explica a fondo en la Fase II, l
 | 10 | Carga perezosa a fondo: `open-in-view`, `LazyInitializationException`, `@Transactional`, `JOIN FETCH`, problema N+1 | — |
 | 11 | La Pokédex: Especie ↔ Tipo (**N:M**) y Pokémon → Especie | **Consumir PokeAPI con `RestClient`** y guardar los datos en nuestra BD |
 | 12 | Gimnasios y combates: **N:M con atributos** (entidad intermedia) | Reglas de negocio con 409 Conflict |
-| 13 | **Transacciones**: intercambio de Pokémon entre entrenadores | `POST /api/intercambios` |
+| 13 | **Transacciones**: intercambio de Pokémon entre entrenadores | `POST /api/v1/intercambios` |
 | 14 | Informes con JPQL: `GROUP BY` y resultados en `record` | Ranking de la liga |
 | 15 | De H2 a **MySQL con Docker Compose** sin tocar el código | — |
 
@@ -346,7 +346,6 @@ public class Rol {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Getter
     private Long id;
 
     @EqualsAndHashCode.Include
@@ -401,7 +400,7 @@ public class Usuario {
 | `Set` en vez de `List` | Un usuario no puede tener el mismo rol dos veces. |
 | `fetch = FetchType.EAGER` | Al cargar un usuario se cargan **siempre** sus roles. Lo explicamos ahora. |
 
-> Como `Usuario` tiene `@JoinTable`, es el **lado propietario** de la relación
+> Como `Usuario` tiene `@JoinTable`, es el **lado propietario** de la relación.
 
 > `password` mide 60 porque guardaremos la contraseña cifrada con **BCrypt**, como en la práctica de Spring Security.
 
@@ -646,7 +645,7 @@ Vamos a hacerlo **mal a propósito**. Crea este controlador:
 
 ```java
 @RestController
-@RequestMapping("/api/entrenadores")
+@RequestMapping("/api/v1/entrenadores")
 @RequiredArgsConstructor
 public class EntrenadorRestController {
 
@@ -659,13 +658,15 @@ public class EntrenadorRestController {
 }
 ```
 
-Abre http://localhost:8080/api/entrenadores en el navegador.
+Abre http://localhost:8080/api/v1/entrenadores en el navegador.
 
-**¿Qué ha pasado?** Fíjate en el JSON (si llega a mostrarse) y en el error de la consola: Jackson convierte el entrenador, entra en `pokemon`, convierte cada Pokémon, entra en su `entrenador`, vuelve a entrar en `pokemon`... Es una **recursión infinita**, el mismo problema que con `@Data` y `toString()`, pero ahora al generar el JSON.
+**¿Qué ha pasado?** Fíjate en el JSON (si llega a mostrarse) y en el error de la consola.
 
-Jackson convierte un objeto a JSON llamando a sus getters. Cada getX() público se convierte en un campo "x" del JSON.
-@Getter de Lombok genera getPokemon() en Entrenador y getEntrenador() en Pokemon. Jackson los llama todos.
-Como la relación es bidireccional, los getters forman un ciclo: entrenador → getPokemon() → cada Pokémon → getEntrenador() → el mismo entrenador → getPokemon()... sin fin.
+1. Jackson convierte un objeto a JSON llamando a **todos sus getters**: cada `getX()` público se convierte en un campo `"x"` del JSON.
+2. `@Getter` de Lombok genera `getPokemon()` en `Entrenador` y `getEntrenador()` en `Pokemon`. Jackson los llama todos.
+3. Como la relación es **bidireccional**, los getters forman un ciclo: entrenador → `getPokemon()` → cada Pokémon → `getEntrenador()` → el mismo entrenador → `getPokemon()`... sin fin. Es una **recursión infinita**.
+
+> Es el mismo ciclo que provocaría un `toString()` generado con `@Data`, pero ahora lo recorre Jackson al generar el JSON.
 
 > El mensaje de la consola puede no decir "recursión infinita". Jackson corta antes con un error del tipo `Document nesting depth (1001) exceeds the maximum allowed (1000)`: el JSON se ha anidado más de 1000 niveles. Es el mismo problema.
 
@@ -794,7 +795,7 @@ public class PokemonRestController {
 
 > `ResponseEntity` está en el paquete `org.springframework.http`.
 
-> **¿`/api/pokemon` o `/api/pokemons`?** La regla 3 de [API-REST.md](../conceptos/API-REST.md) dice que las colecciones van en plural. "Pokémon" es invariable (un Pokémon, dos Pokémon), así que la URL es `/api/pokemon`. PokeAPI hace lo mismo.
+> **¿`/api/v1/pokemon` o `/api/v1/pokemons`?** La regla 3 de [API-REST.md](../conceptos/API-REST.md) dice que las colecciones van en plural. "Pokémon" es invariable (un Pokémon, dos Pokémon), así que la URL es `/api/v1/pokemon`. PokeAPI hace lo mismo.
 
 ### 3.9. Prueba con el fichero `.http`
 
@@ -868,16 +869,16 @@ Los starters de test los añade Initializr al elegir las dependencias.
 
 - Consultas derivadas: `findByEntrenadorNombre`, `findByNivelGreaterThanEqual`, `findByEspecieContainingIgnoreCase`.
 - `@Query` con JPQL: los Pokémon de una ciudad.
-- `GET /api/pokemon?especie=pika&nivelMin=20&page=0&size=5&sort=nivel,desc` con `Pageable` y `Page`.
+- `GET /api/v1/pokemon?especie=pika&nivelMin=20&page=0&size=5&sort=nivel,desc` con `Pageable` y `Page`.
 
 ### Paso 8. Seguridad con JWT
 
 - Relación **1:1** Usuario ↔ Entrenador.
 - `UserDetailsService` propio (adaptador, como en la UT02).
-- Login con `POST /api/auth/login`, que devuelve el token.
+- Login con `POST /api/v1/auth/login`, que devuelve el token.
 - La API valida el token con el soporte de JWT de Spring Security (`oauth2ResourceServer().jwt()`), sin filtro propio. Los roles van dentro del token.
 - API sin estado: sin sesión y sin CSRF. 401 y 403 en JSON.
-- Roles ADMIN y USER y autorización por propietario: `GET /api/mis-pokemon`, y solo tú puedes liberar tus Pokémon.
+- Roles ADMIN y USER y autorización por propietario: `GET /api/v1/mis-pokemon`, y solo tú puedes liberar tus Pokémon.
 - Tests con `jwt()` de `spring-security-test`.
 - Anexo opcional: destripar un filtro JWT escrito a mano para ver qué hace Spring por nosotros.
 
@@ -902,7 +903,7 @@ Esto es lo que se construye en cada paso. Se irá redactando a medida que avance
 
 Nuevas entidades `Especie` (número de Pokédex, nombre, imagen, estadísticas base) y `Tipo` (fuego, agua, planta...), con relación **N:M**. `Pokemon.especie` deja de ser un texto y pasa a ser un `@ManyToOne` a `Especie`.
 
-`POST /api/especies/importar?desde=1&hasta=151` usa **`RestClient`** para llamar a `https://pokeapi.co/api/v2/pokemon/{id}` y guarda en nuestra BD las especies que aún no tenemos.
+`POST /api/v1/especies/importar?desde=1&hasta=151` usa **`RestClient`** para llamar a `https://pokeapi.co/api/v2/pokemon/{id}` y guarda en nuestra BD las especies que aún no tenemos.
 
 Conceptos:
 
@@ -919,7 +920,7 @@ Reglas de negocio con **409 Conflict**: no puedes retar a un gimnasio cuya medal
 
 ### Paso 13. Transacciones: el intercambio
 
-`POST /api/intercambios` con dos Pokémon de entrenadores distintos: cada uno pasa al otro entrenador y se guarda el `Intercambio` con su fecha. **O se hace todo o no se hace nada**: provocaremos un error a mitad del intercambio para ver cómo `@Transactional` deshace los cambios (*rollback*).
+`POST /api/v1/intercambios` con dos Pokémon de entrenadores distintos: cada uno pasa al otro entrenador y se guarda el `Intercambio` con su fecha. **O se hace todo o no se hace nada**: provocaremos un error a mitad del intercambio para ver cómo `@Transactional` deshace los cambios (*rollback*).
 
 ### Paso 14. Informes
 
