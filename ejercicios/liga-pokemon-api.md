@@ -693,6 +693,18 @@ public record EntrenadorResponse(
 
 El DTO corta la recursión: `PokemonResponse` lleva solo el **nombre** del entrenador, y `EntrenadorResponse` lleva solo **cuántos** Pokémon tiene.
 
+> **Recordatorio: ¿por qué `record` para los DTO de la API?**
+>
+> Un `record` es una clase pensada solo para transportar datos. Java genera por nosotros los campos `private final`, el constructor con todos los campos, un método de acceso por campo (`especie()`, sin `get`) y `equals`, `hashCode` y `toString`. **No tiene setters.**
+>
+> - **Inmutable:** un DTO de respuesta es una "foto" de los datos; se crea, se convierte a JSON y se descarta.
+> - **Corto:** sin Lombok ni getters; se ve de un vistazo qué publica la API.
+> - **Jackson lo entiende en los dos sentidos:** lo convierte a JSON y lo crea desde JSON (sirve también para los `Request`).
+>
+> En Thymeleaf no sirve: el formulario necesita un objeto vacío que se rellena con setters. Por eso allí usamos una clase con Lombok.
+>
+> **Ojo con el orden:** el constructor es posicional. `especie` y `apodo` son los dos `String`: si se intercambian, compila y la API devuelve datos cruzados. Con muchos campos, añade `@Builder` al `record`: sigue siendo inmutable y cada valor va con su nombre.
+
 ### 3.7. Mappers
 
 ```java
