@@ -341,16 +341,18 @@ En Java **no creamos una clase para `usuario_rol`**: es una tabla técnica sin d
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@EqualsAndHashCode(onlyExplicitlyIncluded = true) // con la clave natural, nombre, que es única
 public class Rol {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Getter
     private Long id;
 
+    @EqualsAndHashCode.Include
     @Column(nullable = false, unique = true, length = 20)
     private String nombre;
-}
-```
+}```
 
 `Rol` no sabe qué usuarios lo tienen: la relación es **unidireccional**. Nunca vamos a necesitar "dame los usuarios del rol ADMIN" desde Java, así que no añadimos esa lista.
 
@@ -452,6 +454,100 @@ JOIN rol r ON r.id = ur.rol_id;
 ```
 
 **Pregunta:** cuando un entrenador se enfrente a un gimnasio, querremos guardar **la fecha y el resultado** del combate. ¿Podríamos hacerlo con una tabla intermedia como `usuario_rol`, sin una clase en Java? (Lo resolveremos en el paso 12.)
+
+<details>
+<summary>Ver respuesta</summary>
+
+**No.** `usuario_rol` solo tiene las dos claves ajenas, y eso es lo único que sabe gestionar `@ManyToMany`. En cuanto la tabla intermedia necesita **columnas propias** (fecha, resultado...), deja de ser una tabla técnica y pasa a ser una **entidad**.
+
+| | Sin datos propios | Con datos propios |
+|---|---|---|
+| Ejemplo | `usuario_rol` | `combate` (fecha, resultado) |
+| Columnas | Solo las dos claves ajenas | Claves ajenas + campos propios |
+| En Java | No hay clase: `@ManyToMany` + `@JoinTable` | Una `@Entity` con **dos `@ManyToOne`** |
+
+```mermaid
+erDiagram
+    ENTRENADOR ||--o{ COMBATE : disputa
+    GIMNASIO ||--o{ COMBATE : acoge
+    COMBATE {
+        bigint id PK
+        date fecha
+        varchar resultado
+        bigint entrenador_id FK
+        bigint gimnasio_id FK
+    }
+```
+
+```java
+@Entity
+@Table(name = "combate")
+public class Combate {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private LocalDate fecha;
+    private String resultado;
+
+    @ManyToOne
+    @JoinColumn(name = "entrenador_id")
+    private Entrenador entrenador;
+
+    @ManyToOne
+    @JoinColumn(name = "gimnasio_id")
+    private Gimnasio gimnasio;
+}
+```
+
+Una N:M **con atributos** se convierte en **dos relaciones 1:N** que apuntan a la nueva entidad. Lo haremos en el paso 12.
+
+</details>
+
+### 2.5. Métodos *helper*: las relaciones se cambian desde la entidad
+
+**El problema.** Imagina que queremos asignar un Pokémon a Lucía:
+
+```java
+lucia.getPokemon().add(pokemon);   // ✗ la clave ajena no se guarda
+```
+
+En Java, la lista de Lucía tiene el Pokémon. Pero `Entrenador` es el **lado inverso** (`mappedBy`): Hibernate lo ignora al guardar. Solo mira el **lado propietario**, `pokemon.getEntrenador()`, que sigue a `null`. Resultado: la columna `entrenador_id` no se rellena (y, como es `NOT NULL`, falla al guardar).
+
+**La solución.** Un método en la entidad que actualiza **los dos lados** a la vez:
+
+```java
+// En Entrenador
+public void addPokemon(Pokemon pokemon) {
+    pokemon.setEntrenador(this);    // lado propietario: esto es lo que se guarda
+    this.pokemon.add(pokemon);      // lado inverso: para que Java esté sincronizado
+}
+
+public void removePokemon(Pokemon pokemon) {
+    this.pokemon.remove(pokemon);
+    pokemon.setEntrenador(null);
+}
+```
+
+> Como el entrenador es obligatorio, un Pokémon que se quita de un entrenador tiene que pasar a otro (intercambio) o borrarse (liberar).
+
+En `Usuario` la relación es unidireccional, así que no hay dos lados que sincronizar, pero hacemos lo mismo para no manipular el `Set` desde fuera:
+
+```java
+// En Usuario
+public void addRol(Rol rol) {
+    this.roles.add(rol);
+}
+
+public void removeRol(Rol rol) {
+    this.roles.remove(rol);
+}
+```
+
+**Regla de clase:** las relaciones se modifican **siempre con los *helpers***, nunca con `getPokemon().add(...)` ni `getRoles().add(...)`.
+
+> Usamos `removeRol` y no `deleteRol`: no borra el rol de la BD, solo lo desvincula del usuario.
 
 ---
 
