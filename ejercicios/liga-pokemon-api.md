@@ -737,7 +737,7 @@ public class EntrenadorMapper {
 
 ### 3.8. Controladores
 
-Corrige `EntrenadorRestController` y crea `PokemonRestController`:
+`EntrenadorRestController` y `PokemonRestController`:
 
 ```java
 @RestController
