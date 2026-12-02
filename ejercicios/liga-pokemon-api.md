@@ -847,7 +847,7 @@ Hasta ahora la API solo lee. En este paso la completamos con las otras tres oper
 | Operación | Petición | Código | Respuesta del controlador |
 |---|---|---|---|
 | Capturar un Pokémon | `POST /api/v1/pokemon` | 201 Created | `ResponseEntity.created(uri).body(dto)` |
-| Entrenar (cambiar apodo y nivel) | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
+| Entrenar (cambiar apodo (el entrenador le cambia de apodo) y nivel (subir nivel por entrenar)) | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
 | Liberar un Pokémon | `DELETE /api/v1/pokemon/{id}` | 204 No Content | `ResponseEntity.noContent().build()` |
 
 ### 4.1. Los DTO de entrada
