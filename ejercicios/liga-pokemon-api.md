@@ -1,6 +1,6 @@
 # Práctica guiada: API REST de una Liga Pokémon con JPA
 
-Vamos a construir desde cero la API REST de una Liga Pokémon: entrenadores, sus Pokémon, gimnasios, combates e intercambios. El proyecto **irá creciendo**: en cada paso añadimos un concepto nuevo de JPA o de API REST, y solo uno cada vez.
+Vamos a construir desde cero la API REST de una Liga Pokémon: entrenadores, sus Pokémon, gimnasios, combates e intercambios. El proyecto **irá creciendo**: en cada paso añadimos pocos conceptos nuevos de JPA o de API REST, siempre sobre lo que ya funciona.
 
 Además, nuestra API será **cliente de otra API**: importaremos los datos de las especies (tipos, estadísticas, imagen) desde la API pública [PokeAPI](https://pokeapi.co/).
 
@@ -78,9 +78,11 @@ Crea el proyecto con Spring Initializr desde IntelliJ:
 | Group | `es.daw` |
 | Package name | `es.daw.ligapokemon` |
 | Java | 25 |
-| Spring Boot | 4.1.x |
+| Spring Boot | 4.2.x |
 
 Dependencias: **Spring Web**, **Spring Data JPA**, **H2 Database**, **Validation** y **Lombok**.
+
+> En Spring Boot 4, **Spring Web** añade al `pom.xml` el starter `spring-boot-starter-webmvc`. En tutoriales antiguos verás `spring-boot-starter-web`: es el nombre que tenía hasta Spring Boot 3.
 
 Comprueba que en el `pom.xml` está la consola de H2. Desde Spring Boot 4 es un módulo aparte y, si Initializr no la ha añadido, hay que ponerla a mano:
 
@@ -791,7 +793,7 @@ public class PokemonRestController {
 >
 > La versión es solo parte de la URL: no hace falta configuración. Si un día cambiamos la API de forma que rompa a los clientes que ya la usan (renombrar un campo del JSON, quitar un endpoint...), creamos `/api/v2/...` y los clientes antiguos siguen usando la v1 sin enterarse. Si solo añadimos cosas (un endpoint nuevo, un campo más en el JSON), no hace falta cambiar de versión. Lo vimos en la regla 8 de [API-REST.md](../conceptos/API-REST.md).
 >
-> Spring Boot 4 trae además un **versionado nativo** (atributo `version` en `@GetMapping` y propiedades `spring.mvc.apiversion.*`), útil cuando conviven muchas versiones o la versión viaja en una cabecera. Con una sola versión, la escribimos en la ruta.
+> Spring Boot 4 (con Spring Framework 7) trae además un **versionado nativo** (atributo `version` en `@GetMapping` y propiedades `spring.mvc.apiversion.*`), útil cuando conviven muchas versiones o la versión viaja en una cabecera. Con una sola versión, la escribimos en la ruta.
 
 > `ResponseEntity` está en el paquete `org.springframework.http`.
 
@@ -847,7 +849,7 @@ Hasta ahora la API solo lee. En este paso la completamos con las otras tres oper
 | Operación | Petición | Código | Respuesta del controlador |
 |---|---|---|---|
 | Capturar un Pokémon | `POST /api/v1/pokemon` | 201 Created | `ResponseEntity.created(uri).body(dto)` |
-| Entrenar (cambiar apodo (el entrenador le cambia de apodo) y nivel (subir nivel por entrenar)) | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
+| Entrenar: subir el nivel y, si quiere, cambiarle el apodo | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
 | Liberar un Pokémon | `DELETE /api/v1/pokemon/{id}` | 204 No Content | `ResponseEntity.noContent().build()` |
 
 ### 4.1. Los DTO de entrada
@@ -1035,7 +1037,6 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
     return ResponseEntity.noContent().build();
 }
 ```
-> **¿Y la cabecera Location?** Es la forma estándar de indicar dónde está el recurso recién creado. Como el cuerpo ya trae el Pokémon con su id, un cliente como Angular normalmente trabajará con el cuerpo e ignorará la cabecera. Si alguna vez quisiera leerla desde otro origen (por ejemplo, Angular en el puerto 4200 y la API en el 8080), el navegador la ocultará por CORS hasta que la API la exponga con exposedHeaders = "Location".
 
 | Elemento | Qué hace |
 |---|---|
@@ -1050,6 +1051,8 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
 > `ServletUriComponentsBuilder` está en `org.springframework.web.servlet.support`, y `URI` en `java.net`.
 
 **¿Por qué 201 y no 200?** Porque el `POST` **crea** un recurso. El cliente recibe en `Location` la dirección donde consultarlo (`GET /api/v1/pokemon/8`) y en el cuerpo, el Pokémon ya creado con su `id`.
+
+> **¿Y la cabecera `Location`?** Es la forma estándar de indicar dónde está el recurso recién creado. Como el cuerpo ya trae el Pokémon con su `id`, un cliente como Angular normalmente trabajará con el cuerpo e ignorará la cabecera. Si alguna vez quisiera leerla desde otro origen (por ejemplo, Angular en el puerto 4200 y la API en el 8080), el navegador la ocultará por CORS hasta que la API la exponga con `exposedHeaders = "Location"`.
 
 **PUT reemplaza.** El `PUT` envía **todos** los campos modificables, no solo los que cambian. Si el JSON no trae `apodo`, el apodo pasa a `null`:
 
@@ -1203,7 +1206,7 @@ flowchart LR
 
 El controlador y el servicio **no cambian**: el servicio lanza la excepción, y el manejador decide qué responder.
 
-> Es lo que hicimos en el MVC con `@ControllerAdvice`, que devolvía una vista de error. En una API REST se usa `@RestControllerAdvice`, que devuelve JSON.
+> En una aplicación MVC se usa `@ControllerAdvice`, que devuelve una vista de error. En una API REST se usa `@RestControllerAdvice`, que devuelve JSON.
 
 ### 5.2. `ProblemDetail`: un formato estándar para los errores
 
@@ -1387,7 +1390,7 @@ Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + u
 
 ---
 
-## En construcción..... pendiente
+## Lo que viene en la Fase I (en construcción)
 
 Esto es lo que se construye en cada paso. Se irá redactando a medida que avancemos.
 
@@ -1396,13 +1399,14 @@ Esto es lo que se construye en cada paso. Se irá redactando a medida que avance
 - Tests de repositorio con `@DataJpaTest`.
 - Tests del controlador con MockMvc: códigos de estado y JSON de respuesta.
 
-Los starters de test los añade Initializr al elegir las dependencias.
+Los starters de test los añade Initializr al elegir las dependencias. Ojo: en Spring Boot 4 los tests van en starters separados (`spring-boot-starter-data-jpa-test`, `spring-boot-starter-webmvc-test`...) y `@DataJpaTest` y `@WebMvcTest` han cambiado de paquete, así que los `import` de los tutoriales de Spring Boot 3 no compilan.
 
 ### Paso 7. Consultas y paginación
 
 - Consultas derivadas: `findByEntrenadorNombre`, `findByNivelGreaterThanEqual`, `findByEspecieContainingIgnoreCase`.
 - `@Query` con JPQL: los Pokémon de una ciudad.
 - `GET /api/v1/pokemon?especie=pika&nivelMin=20&page=0&size=5&sort=nivel,desc` con `Pageable` y `Page`.
+- No devolvemos `Page` tal cual (Spring Data avisa de que su JSON no es estable): un `record` propio para la página o `PagedModel`.
 
 ### Paso 8. Seguridad con JWT
 
@@ -1411,6 +1415,8 @@ Los starters de test los añade Initializr al elegir las dependencias.
 - Login con `POST /api/v1/auth/login`, que devuelve el token.
 - La API valida el token con el soporte de JWT de Spring Security (`oauth2ResourceServer().jwt()`), sin filtro propio. Los roles van dentro del token.
 - API sin estado: sin sesión y sin CSRF. 401 y 403 en JSON.
+- CORS para el cliente Angular: `http.cors()` + `CorsConfigurationSource` (origen, métodos y cabeceras `Authorization` y `Location`). En desarrollo, el *proxy* de Angular lo evita, pero en producción hay que configurarlo.
+- La consola de H2 con Spring Security: permitir `/h2-console/**` y relajar `frameOptions`, o deja de funcionar.
 - Roles ADMIN y USER y autorización por propietario: `GET /api/v1/mis-pokemon`, y solo tú puedes liberar tus Pokémon.
 - Tests con `jwt()` de `spring-security-test`.
 - Anexo opcional: destripar un filtro JWT escrito a mano para ver qué hace Spring por nosotros.
@@ -1436,7 +1442,7 @@ Esto es lo que se construye en cada paso. Se irá redactando a medida que avance
 
 Nuevas entidades `Especie` (número de Pokédex, nombre, imagen, estadísticas base) y `Tipo` (fuego, agua, planta...), con relación **N:M**. `Pokemon.especie` deja de ser un texto y pasa a ser un `@ManyToOne` a `Especie`.
 
-`POST /api/v1/especies/importar?desde=1&hasta=151` usa **`RestClient`** para llamar a `https://pokeapi.co/api/v2/pokemon/{id}` y guarda en nuestra BD las especies que aún no tenemos.
+`POST /api/v1/especies/importaciones?desde=1&hasta=151` (un sustantivo, no un verbo: creamos una importación) usa **`RestClient`** para llamar a `https://pokeapi.co/api/v2/pokemon/{id}` y guarda en nuestra BD las especies que aún no tenemos.
 
 Conceptos:
 
@@ -1466,4 +1472,3 @@ JPQL con `GROUP BY`, `COUNT` y resultados directamente en un `record`:
 ### Paso 15. MySQL con Docker Compose
 
 Cambiamos H2 por MySQL en un contenedor: una dependencia y `application.properties`, **sin tocar ni una línea de Java**. Es la mejor demostración de para qué sirve JPA.
-
