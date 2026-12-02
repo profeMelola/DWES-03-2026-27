@@ -1387,7 +1387,7 @@ Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + u
 
 ---
 
-## Lo que viene en la Fase I
+## En construcción..... pendiente
 
 Esto es lo que se construye en cada paso. Se irá redactando a medida que avancemos.
 
