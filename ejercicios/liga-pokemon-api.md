@@ -840,23 +840,555 @@ La última petición devuelve un **500**: es la sorpresa del punto 8 de [De MVC 
 
 ---
 
-## Lo que viene en la Fase I
+## Paso 4. Capturar, entrenar y liberar
 
-Esto es lo que se construye en cada paso. Se irá redactando a medida que avancemos.
-
-### Paso 4. Capturar, entrenar y liberar
+Hasta ahora la API solo lee. En este paso la completamos con las otras tres operaciones del CRUD:
 
 | Operación | Petición | Código | Respuesta del controlador |
 |---|---|---|---|
 | Capturar un Pokémon | `POST /api/v1/pokemon` | 201 Created | `ResponseEntity.created(uri).body(dto)` |
-| Cambiar apodo o nivel | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
+| Entrenar (cambiar apodo y nivel) | `PUT /api/v1/pokemon/{id}` | 200 OK | `ResponseEntity.ok(dto)` |
 | Liberar un Pokémon | `DELETE /api/v1/pokemon/{id}` | 204 No Content | `ResponseEntity.noContent().build()` |
 
-`PokemonRequest` con validaciones: nivel entre 1 y 100 (`@Min`, `@Max`), especie obligatoria, entrenador existente. Aparece `toModelEntity` en el mapper. La URI del recurso creado (cabecera `Location`) se construye con `ServletUriComponentsBuilder`.
+### 4.1. Los DTO de entrada
 
-### Paso 5. Errores con `ProblemDetail`
+El cliente nos envía JSON en el cuerpo de la petición. Igual que para responder usamos `PokemonResponse`, para recibir usamos un **DTO de entrada**: un `record` con solo los campos que el cliente puede enviar.
 
-`@RestControllerAdvice` que convierte las excepciones en respuestas `ProblemDetail`: 404 para `RecursoNoEncontradoException`, 400 para los errores de `@Valid`. Se acaba el 500 del paso 3.
+```java
+public record PokemonRequest(
+
+        @NotBlank(message = "La especie es obligatoria")
+        @Size(max = 50, message = "La especie no puede superar los 50 caracteres")
+        String especie,
+
+        @Size(max = 50, message = "El apodo no puede superar los 50 caracteres")
+        String apodo,
+
+        @NotNull(message = "El nivel es obligatorio")
+        @Min(value = 1, message = "El nivel mínimo es 1")
+        @Max(value = 100, message = "El nivel máximo es 100")
+        Integer nivel,
+
+        @NotNull(message = "El entrenador es obligatorio")
+        Long entrenadorId) {
+}
+```
+
+Fíjate en lo que **no** está:
+
+| Campo de la entidad | ¿Lo envía el cliente? | ¿Quién lo pone? |
+|---|---|---|
+| `id` | No | La base de datos (`IDENTITY`) |
+| `especie`, `apodo`, `nivel` | Sí | — |
+| `entrenador` | Solo su **id** (`entrenadorId`) | El servicio busca el entrenador en la BD |
+| `fechaCaptura` | No | El servicio: la fecha de hoy |
+
+Para entrenar usamos otro DTO más pequeño, porque **solo** se pueden cambiar el apodo y el nivel:
+
+```java
+public record PokemonUpdateRequest(
+
+        @Size(max = 50, message = "El apodo no puede superar los 50 caracteres")
+        String apodo,
+
+        @NotNull(message = "El nivel es obligatorio")
+        @Min(value = 1, message = "El nivel mínimo es 1")
+        @Max(value = 100, message = "El nivel máximo es 100")
+        Integer nivel) {
+}
+```
+
+> La especie no cambia nunca (un Pikachu no deja de ser Pikachu... salvo que evolucione) y el entrenador solo cambia con un **intercambio**, que tendrá su propio endpoint en el paso 13.
+
+> **¿Por qué `message` en cada anotación?** Sin él, Hibernate Validator usa sus mensajes por defecto, que dependen del idioma del navegador o del cliente (`must be greater than or equal to 1`, `debe ser mayor que o igual a 1`...). Con `message` el texto es siempre el mismo y lo decidimos nosotros.
+
+Las anotaciones de validación son las mismas que en los formularios de Thymeleaf (paquete `jakarta.validation.constraints`):
+
+| Anotación | Comprueba |
+|---|---|
+| `@NotNull` | Que no sea `null` |
+| `@NotBlank` | Que no sea `null`, ni vacío, ni solo espacios (solo para `String`) |
+| `@Size(max = ...)` | Longitud del texto |
+| `@Min`, `@Max` | Rango de un número |
+
+> Las validaciones del DTO comprueban el **formato** de los datos. Que el entrenador **exista** no se puede comprobar con una anotación: hay que ir a la BD, y eso lo hace el servicio.
+
+**Pregunta:** ¿por qué no recibimos directamente la entidad, `@RequestBody Pokemon pokemon`?
+
+<details>
+<summary>Ver respuesta</summary>
+
+- **El cliente podría enviar campos que no le corresponden:** el `id`, la `fechaCaptura`... Jackson los copiaría en la entidad sin preguntar.
+- **El entrenador tendría que venir como objeto completo** (`"entrenador": { "id": 2, "nombre": ... }`) en lugar de un simple `entrenadorId`.
+- **La API quedaría atada a la BD:** si mañana renombramos un campo de la entidad, cambia el JSON y rompemos a los clientes.
+- **Las validaciones de la API acabarían en la entidad**, mezcladas con las anotaciones de JPA.
+
+Es la misma regla del paso 3, ahora en sentido contrario: **la API recibe y devuelve DTO, nunca entidades**.
+
+</details>
+
+### 4.2. Del DTO a la entidad: `toModelEntity`
+
+Añadimos al mapper el método que convierte en sentido contrario:
+
+```java
+@Component
+public class PokemonMapper {
+
+    public PokemonResponse toDto(Pokemon pokemon) {
+        // ... igual que en el paso 3
+    }
+
+    public Pokemon toModelEntity(PokemonRequest request) {
+        return Pokemon.builder()
+                .especie(request.especie().trim().toLowerCase())
+                .apodo(request.apodo())
+                .nivel(request.nivel())
+                .build();
+    }
+}
+```
+
+- El mapper **solo copia datos**: no busca el entrenador ni pone la fecha. Eso es lógica de negocio y va en el servicio.
+- Guardamos la especie en minúsculas y sin espacios (`" Eevee "` → `"eevee"`), como en `data.sql` y como la nombra PokeAPI.
+
+### 4.3. El servicio
+
+```java
+@Service
+@RequiredArgsConstructor
+public class PokemonService {
+
+    private final PokemonRepository pokemonRepository;
+    private final EntrenadorRepository entrenadorRepository;
+
+    // listar() y buscarPorId() igual que en el paso 3
+
+    public Pokemon capturar(Pokemon pokemon, Long entrenadorId) {
+        Entrenador entrenador = entrenadorRepository.findById(entrenadorId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el entrenador con id " + entrenadorId));
+
+        pokemon.setFechaCaptura(LocalDate.now());
+        entrenador.addPokemon(pokemon);              // helper del paso 2.5
+        return pokemonRepository.save(pokemon);
+    }
+
+    public Pokemon entrenar(Long id, String apodo, Integer nivel) {
+        Pokemon pokemon = buscarPorId(id);           // 404 si no existe (paso 5)
+        pokemon.setApodo(apodo);
+        pokemon.setNivel(nivel);
+        return pokemonRepository.save(pokemon);
+    }
+
+    public void liberar(Long id) {
+        Pokemon pokemon = buscarPorId(id);           // 404 si no existe (paso 5)
+        pokemonRepository.delete(pokemon);
+    }
+}
+```
+
+**`save()` sirve para insertar y para actualizar.** Spring Data mira el `id`:
+
+| `id` de la entidad | Qué hace `save()` | SQL en la consola |
+|---|---|---|
+| `null` (Pokémon nuevo) | La inserta | `insert into pokemon ...` |
+| Con valor (ya existe) | La actualiza | `update pokemon set ...` |
+
+Y devuelve la entidad guardada, **ya con el `id`** que ha generado la base de datos. Lo necesitamos para la cabecera `Location`.
+
+> **Aquí se ve por qué usamos el *helper*.** `entrenador.addPokemon(pokemon)` hace `pokemon.setEntrenador(entrenador)`, que es lo que rellena la columna `entrenador_id`. Si hiciéramos solo `entrenador.getPokemon().add(pokemon)`, el `insert` fallaría porque `entrenador_id` es `NOT NULL`.
+
+> **¿Por qué `buscarPorId()` antes de `delete()`?** `JpaRepository` también tiene `deleteById(id)`, pero si el id no existe **no hace nada y no avisa**. Buscando antes, un `DELETE` de un Pokémon que no existe lanza `RecursoNoEncontradoException`, y en el paso 5 eso será un 404.
+
+> Al liberar no hace falta `removePokemon`: el Pokémon desaparece de la BD y la lista del entrenador se vuelve a cargar en la siguiente petición.
+
+> **AVANZADO.** En `entrenar()` llamamos a `save()` después de cambiar los campos. Si el método tuviera `@Transactional`, no haría falta: Hibernate detecta los cambios en las entidades que ha cargado y lanza el `update` él solo al terminar la transacción (*dirty checking*). Lo veremos en los pasos 10 y 13.
+
+### 4.4. El controlador: `@RequestBody` y `@Valid`
+
+Añadimos los tres métodos a `PokemonRestController`:
+
+```java
+@PostMapping
+public ResponseEntity<PokemonResponse> capturar(@Valid @RequestBody PokemonRequest request) {
+    Pokemon pokemon = pokemonMapper.toModelEntity(request);
+    Pokemon capturado = pokemonService.capturar(pokemon, request.entrenadorId());
+
+    URI uri = ServletUriComponentsBuilder.fromCurrentRequest()   // http://localhost:8080/api/v1/pokemon
+            .path("/{id}")                                       // .../pokemon/{id}
+            .buildAndExpand(capturado.getId())                   // .../pokemon/8
+            .toUri();
+
+    return ResponseEntity.created(uri).body(pokemonMapper.toDto(capturado));
+}
+
+@PutMapping("/{id}")
+public ResponseEntity<PokemonResponse> entrenar(@PathVariable Long id,
+                                                @Valid @RequestBody PokemonUpdateRequest request) {
+    Pokemon entrenado = pokemonService.entrenar(id, request.apodo(), request.nivel());
+    return ResponseEntity.ok(pokemonMapper.toDto(entrenado));
+}
+
+@DeleteMapping("/{id}")
+public ResponseEntity<Void> liberar(@PathVariable Long id) {
+    pokemonService.liberar(id);
+    return ResponseEntity.noContent().build();
+}
+```
+
+| Elemento | Qué hace |
+|---|---|
+| `@RequestBody` | Jackson convierte el JSON del cuerpo de la petición en un `PokemonRequest`. |
+| `@Valid` | Antes de entrar en el método, comprueba las anotaciones del DTO. Si alguna falla, **el método no se ejecuta** y Spring responde 400. |
+| `ResponseEntity.created(uri)` | Código 201 y cabecera `Location` con la URL del recurso nuevo. |
+| `ServletUriComponentsBuilder` | Construye esa URL a partir de la petición actual, sin escribir `localhost:8080` a mano. |
+| `ResponseEntity<Void>` | Respuesta sin cuerpo: un 204 no lleva nada. |
+
+> **El orden importa:** `@Valid @RequestBody`. Sin `@Valid`, las anotaciones del `record` se ignoran y entran datos como `"nivel": 150`.
+
+> `ServletUriComponentsBuilder` está en `org.springframework.web.servlet.support`, y `URI` en `java.net`.
+
+**¿Por qué 201 y no 200?** Porque el `POST` **crea** un recurso. El cliente recibe en `Location` la dirección donde consultarlo (`GET /api/v1/pokemon/8`) y en el cuerpo, el Pokémon ya creado con su `id`.
+
+**PUT reemplaza.** El `PUT` envía **todos** los campos modificables, no solo los que cambian. Si el JSON no trae `apodo`, el apodo pasa a `null`:
+
+| Método | Qué envía el cliente | Si falta un campo | ¿Idempotente? |
+|---|---|---|---|
+| `POST` | El recurso nuevo | Error de validación o `null` | No: dos `POST` iguales capturan dos Pokémon |
+| `PUT` | **Todos** los campos modificables | Se pone a `null` | Sí: repetirlo deja el mismo resultado |
+| `PATCH` | Solo los campos que cambian | Se deja como estaba | Depende de cómo se programe |
+| `DELETE` | Nada | — | Sí: el segundo `DELETE` da 404, pero el Pokémon sigue sin existir |
+
+> En esta práctica usamos `PUT`. `PATCH` es más cómodo para el cliente, pero obliga a distinguir en el servidor entre "no me lo has enviado" y "quiero borrarlo" (`null`).
+
+### 4.5. Prueba con el fichero `.http`
+
+Añade a `liga.http`:
+
+```http
+### Capturar un Pokémon
+POST http://localhost:8080/api/v1/pokemon
+Content-Type: application/json
+
+{
+  "especie": "Eevee",
+  "apodo": "Pelusa",
+  "nivel": 5,
+  "entrenadorId": 2
+}
+
+### Capturar con datos no válidos
+POST http://localhost:8080/api/v1/pokemon
+Content-Type: application/json
+
+{
+  "especie": "",
+  "nivel": 150,
+  "entrenadorId": 2
+}
+
+### Capturar para un entrenador que no existe
+POST http://localhost:8080/api/v1/pokemon
+Content-Type: application/json
+
+{
+  "especie": "eevee",
+  "nivel": 5,
+  "entrenadorId": 99
+}
+
+### Entrenar a Pikachu
+PUT http://localhost:8080/api/v1/pokemon/1
+Content-Type: application/json
+
+{
+  "apodo": "Rayo",
+  "nivel": 26
+}
+
+### Liberar un Pokémon
+DELETE http://localhost:8080/api/v1/pokemon/2
+
+### Liberar un Pokémon que no existe
+DELETE http://localhost:8080/api/v1/pokemon/999
+```
+
+Respuesta esperada de la primera petición:
+
+```http
+HTTP/1.1 201
+Location: http://localhost:8080/api/v1/pokemon/8
+Content-Type: application/json
+```
+
+```json
+{
+  "id": 8,
+  "especie": "eevee",
+  "apodo": "Pelusa",
+  "nivel": 5,
+  "fechaCaptura": "2026-12-01",
+  "entrenador": "Mateo"
+}
+```
+
+> La `fechaCaptura` es la del día en que lo pruebes, y el `id` es 8 porque `data.sql` ya ha insertado 7 Pokémon.
+
+Fíjate en las peticiones que fallan:
+
+| Petición | Qué devuelve ahora | Problema |
+|---|---|---|
+| Datos no válidos | 400 | El código es correcto, pero el JSON no dice **qué campos** fallan |
+| Entrenador que no existe | 500 | Debería ser un 404 |
+| Liberar un Pokémon que no existe | 500 | Debería ser un 404 |
+
+El 400 lo genera Spring solo y se parece a esto:
+
+```json
+{
+  "timestamp": "2026-12-01T17:30:12.345+00:00",
+  "status": 400,
+  "error": "Bad Request",
+  "path": "/api/v1/pokemon"
+}
+```
+
+Un cliente (una app de Angular, Postman...) no sabe qué corregir. Lo arreglamos en el paso 5.
+
+**Pregunta:** el entrenador 99 no existe. ¿El 404 es el código adecuado? La URL `/api/v1/pokemon` sí existe...
+
+<details>
+<summary>Ver respuesta</summary>
+
+Es un tema discutido. Hay quien devuelve **400** o **422 Unprocessable Content** cuando lo que no existe es algo que viene **dentro del cuerpo**, y reserva el 404 para cuando no existe el recurso de **la URL**.
+
+En esta práctica usamos 404 en los dos casos para no multiplicar excepciones: `RecursoNoEncontradoException` significa "algo que has pedido no existe", y el mensaje de error dice qué. Lo importante es **ser coherentes** en toda la API.
+
+</details>
+
+### Retos del paso 4
+
+1. Añade `POST /api/v1/entrenadores` con un `EntrenadorRequest` (nombre y ciudad obligatorios, máximo 50 caracteres). Debe devolver 201 con la cabecera `Location`.
+2. Intenta crear dos veces un entrenador con el mismo nombre. ¿Qué código devuelve? ¿Qué excepción aparece en la consola? ¿Por qué? (Pista: mira `unique = true` en la entidad. Lo resolveremos en los retos del paso 5.)
+3. Añade `PUT /api/v1/entrenadores/{id}` para cambiar el nombre y la ciudad.
+4. Añade `DELETE /api/v1/entrenadores/{id}`. Prueba a borrar a Hugo y a borrar a Lucía. ¿Por qué uno funciona y el otro no? ¿Qué debería pasar con los Pokémon de un entrenador que se borra? Piensa al menos dos opciones.
+
+---
+
+## Paso 5. Errores con `ProblemDetail`
+
+### 5.1. El problema
+
+Repasemos qué devuelve hoy la API cuando algo va mal:
+
+| Situación | Ahora | Debería |
+|---|---|---|
+| `GET /api/v1/pokemon/999` | 500 | 404 |
+| `POST` con un entrenador que no existe | 500 | 404 |
+| `POST` con datos no válidos | 400 sin decir qué falla | 400 con los errores de cada campo |
+| `POST` con un JSON mal escrito | 400 sin explicación | 400 con un mensaje claro |
+
+`RecursoNoEncontradoException` es una excepción nuestra: Spring no sabe qué código le corresponde y, ante la duda, responde 500.
+
+Podríamos poner un `try/catch` en cada método del controlador, pero repetiríamos lo mismo en todos. La solución de Spring es un **manejador centralizado**: una clase que captura las excepciones de **todos** los controladores y las convierte en respuestas HTTP.
+
+```mermaid
+flowchart LR
+    A[Cliente] -->|GET /api/v1/pokemon/999| B[PokemonRestController]
+    B --> C[PokemonService]
+    C -->|lanza RecursoNoEncontradoException| D[GlobalExceptionHandler]
+    D -->|404 + ProblemDetail| A
+```
+
+El controlador y el servicio **no cambian**: el servicio lanza la excepción, y el manejador decide qué responder.
+
+> Es lo que hicimos en el MVC con `@ControllerAdvice`, que devolvía una vista de error. En una API REST se usa `@RestControllerAdvice`, que devuelve JSON.
+
+### 5.2. `ProblemDetail`: un formato estándar para los errores
+
+Cada API podría inventarse su propio JSON de error, pero existe un estándar: el **RFC 9457** (*Problem Details for HTTP APIs*). Spring lo trae implementado en la clase `ProblemDetail`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Recurso no encontrado",
+  "status": 404,
+  "detail": "No existe el Pokémon con id 999",
+  "instance": "/api/v1/pokemon/999"
+}
+```
+
+| Campo | Qué es | Quién lo pone |
+|---|---|---|
+| `type` | URI que identifica el tipo de error. Si no hay documentación, `about:blank` | Spring, por defecto |
+| `title` | Resumen corto del tipo de error | Nosotros (si no, Spring pone el nombre del código: `Not Found`) |
+| `status` | El código HTTP, repetido en el cuerpo | Nosotros |
+| `detail` | Explicación de **este** error concreto | Nosotros |
+| `instance` | La URL de la petición que ha fallado | Spring, automáticamente |
+
+Además, podemos añadir **campos propios** con `setProperty`. Lo usaremos para la lista de errores de validación.
+
+> La respuesta lleva la cabecera `Content-Type: application/problem+json`, así el cliente sabe que el cuerpo es un error con este formato.
+
+### 5.3. El manejador global
+
+Crea en el paquete `exception`:
+
+```java
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(RecursoNoEncontradoException.class)
+    public ProblemDetail manejarNoEncontrado(RecursoNoEncontradoException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problema.setTitle("Recurso no encontrado");
+        return problema;
+    }
+}
+```
+
+| Elemento | Qué hace |
+|---|---|
+| `@RestControllerAdvice` | La clase escucha las excepciones de todos los `@RestController` y lo que devuelve se convierte en JSON. |
+| `@ExceptionHandler(X.class)` | Este método se ejecuta cuando se lanza una excepción `X` (o una subclase). |
+| `ProblemDetail.forStatusAndDetail(...)` | Crea el `ProblemDetail` con el código y el `detail`. |
+| `ex.getMessage()` | El texto que pusimos al lanzar la excepción en el servicio. |
+
+> **¿Y la convención de `ResponseEntity`?** Es para los **endpoints**. Los manejadores de error devuelven directamente `ProblemDetail`: el código de estado ya va dentro (`HttpStatus.NOT_FOUND`) y Spring lo usa para la respuesta.
+
+Reinicia y repite `GET /api/v1/pokemon/999`: ahora es un 404 con el JSON del apartado anterior. Prueba también el `POST` con el entrenador 99 y el `DELETE` del Pokémon 999: **sin tocar ni el controlador ni el servicio**, los tres errores son 404.
+
+> Hemos tenido que escribir el mensaje del `detail` una sola vez: en el servicio, al lanzar la excepción. Por eso merece la pena que los mensajes sean claros y digan qué id no existe.
+
+### 5.4. Errores de validación
+
+Cuando falla `@Valid`, Spring lanza una `MethodArgumentNotValidException`. Dentro trae la lista de campos que han fallado, cada uno con el `message` que pusimos en el `record`. Añade otro método al manejador:
+
+```java
+@ExceptionHandler(MethodArgumentNotValidException.class)
+public ProblemDetail manejarValidacion(MethodArgumentNotValidException ex) {
+    Map<String, String> errores = new LinkedHashMap<>();
+    for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+        errores.put(error.getField(), error.getDefaultMessage());
+    }
+
+    ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+            HttpStatus.BAD_REQUEST,
+            "La petición tiene " + errores.size() + " campo(s) no válido(s)");
+    problema.setTitle("Datos no válidos");
+    problema.setProperty("errores", errores);
+    return problema;
+}
+```
+
+| Elemento | Qué es |
+|---|---|
+| `getBindingResult()` | El mismo `BindingResult` que usábamos en los formularios de Thymeleaf |
+| `getFieldErrors()` | Un `FieldError` por cada campo que ha fallado |
+| `getField()` | El nombre del campo: `nivel` |
+| `getDefaultMessage()` | El `message` de la anotación: `El nivel máximo es 100` |
+| `setProperty("errores", ...)` | Añade el campo propio `errores` al JSON |
+
+Respuesta del `POST` con datos no válidos:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Datos no válidos",
+  "status": 400,
+  "detail": "La petición tiene 2 campo(s) no válido(s)",
+  "instance": "/api/v1/pokemon",
+  "errores": {
+    "especie": "La especie es obligatoria",
+    "nivel": "El nivel máximo es 100"
+  }
+}
+```
+
+Ahora el cliente sabe exactamente qué corregir: una app de Angular podría pintar cada mensaje debajo de su campo, igual que hacía Thymeleaf con `th:errors`.
+
+> Si un campo falla dos validaciones a la vez, el `Map` guarda solo la última. Para lo que necesitamos, es suficiente.
+
+> `MethodArgumentNotValidException` está en `org.springframework.web.bind` y `FieldError` en `org.springframework.validation`.
+
+### 5.5. JSON mal escrito
+
+Prueba esta petición, con una coma de más y el nivel como texto:
+
+```http
+### JSON mal escrito
+POST http://localhost:8080/api/v1/pokemon
+Content-Type: application/json
+
+{
+  "especie": "eevee",
+  "nivel": "cinco",
+  "entrenadorId": 2,
+}
+```
+
+Jackson no puede convertir el cuerpo en un `PokemonRequest` y Spring lanza una `HttpMessageNotReadableException`. Ni siquiera se llega a validar. Añade un tercer método:
+
+```java
+@ExceptionHandler(HttpMessageNotReadableException.class)
+public ProblemDetail manejarJsonNoValido(HttpMessageNotReadableException ex) {
+    ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+            HttpStatus.BAD_REQUEST,
+            "El cuerpo de la petición no es un JSON válido o tiene tipos incorrectos");
+    problema.setTitle("JSON no válido");
+    return problema;
+}
+```
+
+> No ponemos `ex.getMessage()` en el `detail`: ese mensaje lo escribe Jackson, es largo y muestra detalles internos (nombres de clases Java). Al cliente le damos un mensaje claro; el detalle técnico queda en la consola del servidor.
+
+> `HttpMessageNotReadableException` está en `org.springframework.http.converter`.
+
+**Pregunta:** ¿por qué no añadimos un `@ExceptionHandler(Exception.class)` que lo capture todo y nos ahorre ir excepción por excepción?
+
+<details>
+<summary>Ver respuesta</summary>
+
+Porque capturaría **también las excepciones que Spring ya gestiona bien**. Por ejemplo:
+
+| Petición | Spring responde | Con `Exception.class` en nuestro manejador |
+|---|---|---|
+| `GET /api/v1/rutaquenoexiste` | 404 | 500 |
+| `PATCH /api/v1/pokemon/1` (no existe ese método) | 405 Method Not Allowed | 500 |
+| `GET /api/v1/pokemon/abc` (el id no es un número) | 400 | 500 |
+
+Si en algún momento queremos un manejador "para todo lo demás" (por ejemplo, para no enseñar nunca un error interno), la forma correcta es que `GlobalExceptionHandler` herede de `ResponseEntityExceptionHandler`: esa clase de Spring ya convierte en `ProblemDetail` todas las excepciones del propio Spring con su código correcto. Lo dejamos como ampliación.
+
+</details>
+
+### 5.6. Prueba con el fichero `.http`
+
+Vuelve a lanzar todas las peticiones de `liga.http`. Resultado esperado:
+
+| Petición | Código | `title` |
+|---|---|---|
+| `GET /api/v1/pokemon/999` | 404 | Recurso no encontrado |
+| `POST` con datos no válidos | 400 | Datos no válidos (con `errores`) |
+| `POST` con el entrenador 99 | 404 | Recurso no encontrado |
+| `POST` con JSON mal escrito | 400 | JSON no válido |
+| `DELETE /api/v1/pokemon/999` | 404 | Recurso no encontrado |
+
+Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + un método en el manejador**. En el paso 12 usaremos el mismo patrón para el 409 Conflict de las reglas de negocio.
+
+> **Compruébalo en tu proyecto.** Spring rellena `instance` automáticamente con la ruta de la petición. Si en tu versión no aparece, añade en cada manejador un parámetro `HttpServletRequest request` y `problema.setInstance(URI.create(request.getRequestURI()))`.
+
+### Retos del paso 5
+
+1. Termina el reto 2 del paso 4: crear un entrenador con un nombre repetido lanza `DataIntegrityViolationException`. Captúrala y devuelve un **409 Conflict** con el `detail` "Ya existe un entrenador con ese nombre". ¿Es mejor comprobarlo antes en el servicio (`existsByNombre`) y lanzar una excepción propia? ¿Por qué?
+2. `GET /api/v1/pokemon/abc` devuelve un 400 con el JSON de error por defecto de Spring. Averigua qué excepción se lanza (está en la consola) y añade un manejador que devuelva un `ProblemDetail` con el `detail` "El id debe ser un número".
+3. En el reto 4 del paso 4, borrar a Lucía fallaba. Haz que devuelva un 409 con un mensaje que explique que el entrenador todavía tiene Pokémon.
+4. Cambia el `type` del error 404 por una URI propia, por ejemplo `https://liga-pokemon.daw.es/errores/no-encontrado` (con `problema.setType(URI.create(...))`). ¿Para qué podría servirle al cliente?
+
+---
+
+## Lo que viene en la Fase I
+
+Esto es lo que se construye en cada paso. Se irá redactando a medida que avancemos.
 
 ### Paso 6. Tests
 
@@ -933,3 +1465,4 @@ JPQL con `GROUP BY`, `COUNT` y resultados directamente en un `record`:
 ### Paso 15. MySQL con Docker Compose
 
 Cambiamos H2 por MySQL en un contenedor: una dependencia y `application.properties`, **sin tocar ni una línea de Java**. Es la mejor demostración de para qué sirve JPA.
+
