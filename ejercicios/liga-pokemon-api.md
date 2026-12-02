@@ -1052,12 +1052,12 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
 
 **PUT reemplaza.** El `PUT` envía **todos** los campos modificables, no solo los que cambian. Si el JSON no trae `apodo`, el apodo pasa a `null`:
 
-| Método | Qué envía el cliente | Si falta un campo | ¿Idempotente? |
+| Método | Qué envía el cliente | Si falta un campo |
 |---|---|---|---|
-| `POST` | El recurso nuevo | Error de validación o `null` | No: dos `POST` iguales capturan dos Pokémon |
-| `PUT` | **Todos** los campos modificables | Se pone a `null` | Sí: repetirlo deja el mismo resultado |
-| `PATCH` | Solo los campos que cambian | Se deja como estaba | Depende de cómo se programe |
-| `DELETE` | Nada | — | Sí: el segundo `DELETE` da 404, pero el Pokémon sigue sin existir |
+| `POST` | El recurso nuevo | Error de validación o `null` |
+| `PUT` | **Todos** los campos modificables | Se pone a `null` |
+| `PATCH` | Solo los campos que cambian | Se deja como estaba |
+| `DELETE` | Nada | — |
 
 > En esta práctica usamos `PUT`. `PATCH` es más cómodo para el cliente, pero obliga a distinguir en el servidor entre "no me lo has enviado" y "quiero borrarlo" (`null`).
 
