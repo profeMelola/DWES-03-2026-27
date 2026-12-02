@@ -1035,6 +1035,7 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
     return ResponseEntity.noContent().build();
 }
 ```
+> **¿Y la cabecera Location?** Es la forma estándar de indicar dónde está el recurso recién creado. Como el cuerpo ya trae el Pokémon con su id, un cliente como Angular normalmente trabajará con el cuerpo e ignorará la cabecera. Si alguna vez quisiera leerla desde otro origen (por ejemplo, Angular en el puerto 4200 y la API en el 8080), el navegador la ocultará por CORS hasta que la API la exponga con exposedHeaders = "Location".
 
 | Elemento | Qué hace |
 |---|---|
