@@ -1053,7 +1053,7 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
 **PUT reemplaza.** El `PUT` envía **todos** los campos modificables, no solo los que cambian. Si el JSON no trae `apodo`, el apodo pasa a `null`:
 
 | Método | Qué envía el cliente | Si falta un campo |
-|---|---|---|---|
+|---|---|---|
 | `POST` | El recurso nuevo | Error de validación o `null` |
 | `PUT` | **Todos** los campos modificables | Se pone a `null` |
 | `PATCH` | Solo los campos que cambian | Se deja como estaba |
