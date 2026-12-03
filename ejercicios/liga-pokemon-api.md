@@ -1390,9 +1390,9 @@ Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + u
 
 ---
 
-## Lo que viene en la Fase I (en construcción)
+## En construcción....
 
-Esto es lo que se construye en cada paso. Se irá redactando a medida que avancemos.
+Siguientes pasos pendientes de documentar.
 
 ### Paso 6. Tests
 
