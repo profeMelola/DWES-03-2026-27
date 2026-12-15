@@ -10,8 +10,8 @@ Antes de empezar, lee [De MVC a API REST](../conceptos/de-mvc-a-api-rest.md).
 
 | Fase | Qué contiene | Objetivo |
 |---|---|---|
-| **FASE I. Fundamentos** (pasos 0–9) | Entidades y relaciones básicas, CRUD completo, errores, tests, consultas, seguridad con JWT y documentación | Una API REST completa y segura. Es lo imprescindible. |
-| **FASE II. Avanzado** (pasos 10–15) | Carga perezosa a fondo, consumir otra API, N:M con atributos, transacciones, informes y MySQL con Docker | Profundizar en JPA y en situaciones reales. |
+| **FASE I. Fundamentos** (pasos 0–10) | Entidades y relaciones básicas, CRUD completo, errores, sesión y `@Transactional`, tests, consultas, seguridad con JWT y documentación | Una API REST completa y segura. Es lo imprescindible. |
+| **FASE II. Avanzado** (pasos 11–16) | Rendimiento con JPA, consumir otra API, N:M con atributos, transacciones, informes y MySQL con Docker | Profundizar en JPA y en situaciones reales. |
 
 Dentro de la Fase I, cuando aparece algo que se explica a fondo en la Fase II, lo verás marcado así:
 
@@ -29,21 +29,22 @@ Dentro de la Fase I, cuando aparece algo que se explica a fondo en la Fase II, l
 | 3 | `JpaRepository` | Primeros `GET`, DTO `record`, `ResponseEntity` y la sorpresa de devolver una entidad |
 | 4 | Guardar, actualizar y borrar | Capturar, entrenar y liberar Pokémon: `POST`, `PUT`, `DELETE`, `@RequestBody`, `@Valid` |
 | 5 | — | Errores con `@RestControllerAdvice` y `ProblemDetail` |
-| 6 | Tests de repositorio | Tests del controlador con MockMvc |
-| 7 | Consultas derivadas y `@Query` | Filtros con `@RequestParam`, paginación y ordenación |
-| 8 | Usuario ↔ Entrenador (**1:1**) | Seguridad con **JWT**: login, roles y "mis Pokémon" |
-| 9 | — | Documentación con Swagger/OpenAPI |
+| 6 | `open-in-view=false`, `LazyInitializationException` y `@Transactional` | Refactorización: el mapper pasa al servicio, que recibe y devuelve DTO |
+| 7 | Tests de repositorio | Tests del controlador con MockMvc |
+| 8 | Consultas derivadas y `@Query` | Filtros con `@RequestParam`, paginación y ordenación |
+| 9 | Usuario ↔ Entrenador (**1:1**) | Seguridad con **JWT**: login, roles y "mis Pokémon" |
+| 10 | — | Documentación con Swagger/OpenAPI |
 
 ### FASE II. Avanzado
 
 | Paso | JPA | API REST |
 |---|---|---|
-| 10 | Carga perezosa a fondo: `open-in-view`, `LazyInitializationException`, `@Transactional`, `JOIN FETCH`, problema N+1 | — |
-| 11 | La Pokédex: Especie ↔ Tipo (**N:M**) y Pokémon → Especie | **Consumir PokeAPI con `RestClient`** y guardar los datos en nuestra BD |
-| 12 | Gimnasios y combates: **N:M con atributos** (entidad intermedia) | Reglas de negocio con 409 Conflict |
-| 13 | **Transacciones**: intercambio de Pokémon entre entrenadores | `POST /api/v1/intercambios` |
-| 14 | Informes con JPQL: `GROUP BY` y resultados en `record` | Ranking de la liga |
-| 15 | De H2 a **MySQL con Docker Compose** sin tocar el código | — |
+| 11 | Rendimiento: problema N+1, `JOIN FETCH`, `@EntityGraph` y *dirty checking* | — |
+| 12 | La Pokédex: Especie ↔ Tipo (**N:M**) y Pokémon → Especie | **Consumir PokeAPI con `RestClient`** y guardar los datos en nuestra BD |
+| 13 | Gimnasios y combates: **N:M con atributos** (entidad intermedia) | Reglas de negocio con 409 Conflict |
+| 14 | **Transacciones**: intercambio de Pokémon entre entrenadores | `POST /api/v1/intercambios` |
+| 15 | Informes con JPQL: `GROUP BY` y resultados en `record` | Ranking de la liga |
+| 16 | De H2 a **MySQL con Docker Compose** sin tocar el código | — |
 
 El modelo completo al final de la práctica:
 
@@ -62,7 +63,7 @@ erDiagram
 
 En la Fase I trabajamos solo con `ENTRENADOR`, `POKEMON`, `USUARIO` y `ROL`. El resto llega en la Fase II.
 
-> **Sin internet también funciona.** PokeAPI solo se usa en el paso 11 para **importar** especies. Los datos base van siempre en `data.sql`, así que el proyecto arranca y se prueba sin conexión.
+> **Sin internet también funciona.** PokeAPI solo se usa en el paso 12 para **importar** especies. Los datos base van siempre en `data.sql`, así que el proyecto arranca y se prueba sin conexión.
 
 ---
 
@@ -134,7 +135,7 @@ es.daw.ligapokemon
 
 > Con JDBC, nuestras clases de datos eran POJOs en `model`. Con JPA son **entidades** (`@Entity`): Hibernate las vincula a una tabla y gestiona su ciclo de vida. Por eso el paquete pasa a llamarse `entity`.
 
-> **AVANZADO.** Al arrancar verás en la consola un aviso (`WARN`) que menciona `spring.jpa.open-in-view`. No es un error: de momento lo dejamos como está. Lo explicamos en el paso 10.
+> Al arrancar verás en la consola un aviso (`WARN`) que menciona `spring.jpa.open-in-view`. No es un error: de momento lo dejamos como está. Lo explicamos en el paso 6.
 
 ---
 
@@ -160,7 +161,7 @@ erDiagram
     }
 ```
 
-> De momento, la especie es un simple texto (`'pikachu'`). En el paso 11 la convertiremos en una entidad con los datos de PokeAPI.
+> De momento, la especie es un simple texto (`'pikachu'`). En el paso 12 la convertiremos en una entidad con los datos de PokeAPI.
 
 ### 1.1. La entidad `Pokemon`: el lado "muchos"
 
@@ -291,7 +292,7 @@ INSERT INTO pokemon (especie, apodo, nivel, fecha_captura, entrenador_id) VALUES
 
 > **No escribimos los `id`.** Los genera la base de datos (1, 2, 3...) en el orden de los `INSERT`. Si los pusiéramos a mano, H2 no actualizaría su contador y el primer `POST` de la API fallaría con una clave duplicada.
 
-- La especie va **en minúsculas**, tal y como la nombra PokeAPI. Lo aprovecharemos en el paso 11.
+- La especie va **en minúsculas**, tal y como la nombra PokeAPI. Lo aprovecharemos en el paso 12.
 - Hugo no tiene Pokémon a propósito: lo usaremos cuando hagamos consultas.
 
 ### 1.5. Comprueba en la consola de H2
@@ -331,7 +332,7 @@ erDiagram
 
 En Java **no creamos una clase para `usuario_rol`**: es una tabla técnica sin datos propios. JPA la gestiona sola.
 
-> De momento, `Usuario` y `Entrenador` no están relacionados. En el paso 8, con JWT, uniremos cada usuario con su entrenador para que cada uno vea solo **sus** Pokémon.
+> De momento, `Usuario` y `Entrenador` no están relacionados. En el paso 9, con JWT, uniremos cada usuario con su entrenador para que cada uno vea solo **sus** Pokémon.
 
 ### 2.1. La entidad `Rol`
 
@@ -422,7 +423,7 @@ Cuando JPA carga una entidad, ¿carga también las relacionadas?
 - En `Pokemon`, ponemos `LAZY` en el entrenador aunque `@ManyToOne` sea `EAGER` por defecto: no siempre lo necesitamos.
 - En `Usuario`, ponemos `EAGER` en los roles: son uno o dos, y cuando hagamos el login con JWT **siempre** los necesitaremos para saber qué puede hacer el usuario.
 
-> **AVANZADO.** Si se accede a una relación `LAZY` cuando la sesión de Hibernate ya se ha cerrado, salta una `LazyInitializationException`. En la Fase I no la vas a ver, porque Spring Boot mantiene la sesión abierta hasta que termina la petición (es el aviso de `open-in-view` del paso 0). En el paso 10 la desactivaremos y veremos qué se rompe.
+> Si se accede a una relación `LAZY` cuando la sesión de Hibernate ya se ha cerrado, salta una `LazyInitializationException`. De momento no la vas a ver, porque Spring Boot mantiene la sesión abierta hasta que termina la petición (es el aviso de `open-in-view` del paso 0). En el paso 6 lo desactivaremos, veremos qué se rompe y lo arreglaremos.
 
 ### 2.4. Datos de prueba
 
@@ -455,7 +456,7 @@ JOIN usuario_rol ur ON ur.usuario_id = u.id
 JOIN rol r ON r.id = ur.rol_id;
 ```
 
-**Pregunta:** cuando un entrenador se enfrente a un gimnasio, querremos guardar **la fecha y el resultado** del combate. ¿Podríamos hacerlo con una tabla intermedia como `usuario_rol`, sin una clase en Java? (Lo resolveremos en el paso 12.)
+**Pregunta:** cuando un entrenador se enfrente a un gimnasio, querremos guardar **la fecha y el resultado** del combate. ¿Podríamos hacerlo con una tabla intermedia como `usuario_rol`, sin una clase en Java? (Lo resolveremos en el paso 13.)
 
 <details>
 <summary>Ver respuesta</summary>
@@ -503,7 +504,7 @@ public class Combate {
 }
 ```
 
-Una N:M **con atributos** se convierte en **dos relaciones 1:N** que apuntan a la nueva entidad. Lo haremos en el paso 12.
+Una N:M **con atributos** se convierte en **dos relaciones 1:N** que apuntan a la nueva entidad. Lo haremos en el paso 13.
 
 </details>
 
@@ -574,7 +575,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
 `JpaRepository<Entrenador, Long>` (entidad y tipo del id) ya trae `findAll()`, `findById()`, `save()`, `deleteById()`, `existsById()`, `count()`...
 
-`findByUsername` no tiene implementación: Spring **lee el nombre del método** y genera la consulta (`... WHERE username = ?`). Son las **consultas derivadas**, y las veremos a fondo en el paso 7.
+`findByUsername` no tiene implementación: Spring **lee el nombre del método** y genera la consulta (`... WHERE username = ?`). Son las **consultas derivadas**, y las veremos a fondo en el paso 8.
 
 | | JDBC (UT02) | Spring Data JPA |
 |---|---|---|
@@ -832,7 +833,7 @@ Respuesta esperada de `GET /api/v1/pokemon/1`:
 
 La última petición devuelve un **500**: es la sorpresa del punto 8 de [De MVC a API REST](../conceptos/de-mvc-a-api-rest.md). La resolveremos en el paso 5.
 
-> **AVANZADO. Cuenta las `select`.** Lanza `GET /api/v1/entrenadores` y cuenta las `select` que aparecen en la consola: una para los entrenadores y... ¿cuántas más? ¿Por qué? **Apúntalo**: es el famoso **problema N+1**, y lo resolveremos en el paso 10.
+> **AVANZADO. Cuenta las `select`.** Lanza `GET /api/v1/entrenadores` y cuenta las `select` que aparecen en la consola: una para los entrenadores y... ¿cuántas más? ¿Por qué? **Apúntalo**: es el famoso **problema N+1**, y lo resolveremos en el paso 11.
 
 ### Retos del paso 3
 
@@ -900,7 +901,7 @@ public record PokemonUpdateRequest(
 }
 ```
 
-> La especie no cambia nunca (un Pikachu no deja de ser Pikachu... salvo que evolucione) y el entrenador solo cambia con un **intercambio**, que tendrá su propio endpoint en el paso 13.
+> La especie no cambia nunca (un Pikachu no deja de ser Pikachu... salvo que evolucione) y el entrenador solo cambia con un **intercambio**, que tendrá su propio endpoint en el paso 14.
 
 > **¿Por qué `message` en cada anotación?** Sin él, Hibernate Validator usa sus mensajes por defecto, que dependen del idioma del navegador o del cliente (`must be greater than or equal to 1`, `debe ser mayor que o igual a 1`...). Con `message` el texto es siempre el mismo y lo decidimos nosotros.
 
@@ -1004,7 +1005,7 @@ Y devuelve la entidad guardada, **ya con el `id`** que ha generado la base de da
 
 > Al liberar no hace falta `removePokemon`: el Pokémon desaparece de la BD y la lista del entrenador se vuelve a cargar en la siguiente petición.
 
-> **AVANZADO.** En `entrenar()` llamamos a `save()` después de cambiar los campos. Si el método tuviera `@Transactional`, no haría falta: Hibernate detecta los cambios en las entidades que ha cargado y lanza el `update` él solo al terminar la transacción (*dirty checking*). Lo veremos en los pasos 10 y 13.
+> **AVANZADO.** En `entrenar()` llamamos a `save()` después de cambiar los campos. Si el método tuviera `@Transactional`, no haría falta: Hibernate detecta los cambios en las entidades que ha cargado y lanza el `update` él solo al terminar la transacción (*dirty checking*). Lo veremos en los pasos 11 y 14.
 
 ### 4.4. El controlador: `@RequestBody` y `@Valid`
 
@@ -1377,7 +1378,7 @@ Vuelve a lanzar todas las peticiones de `liga.http`. Resultado esperado:
 | `POST` con JSON mal escrito | 400 | JSON no válido |
 | `DELETE /api/v1/pokemon/999` | 404 | Recurso no encontrado |
 
-Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + un método en el manejador**. En el paso 12 usaremos el mismo patrón para el 409 Conflict de las reglas de negocio.
+Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + un método en el manejador**. En el paso 13 usaremos el mismo patrón para el 409 Conflict de las reglas de negocio.
 
 > **Compruébalo en tu proyecto.** Spring rellena `instance` automáticamente con la ruta de la petición. Si en tu versión no aparece, añade en cada manejador un parámetro `HttpServletRequest request` y `problema.setInstance(URI.create(request.getRequestURI()))`.
 
@@ -1390,25 +1391,207 @@ Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + u
 
 ---
 
+## Paso 6. Refactorizar: sesión cerrada, `@Transactional` y el mapper en el servicio
+
+Hasta ahora todo funciona gracias a una configuración que Spring Boot activa por defecto: `open-in-view`. En este paso la desactivamos, vemos qué se rompe, entendemos por qué y **refactorizamos** la API para que funcione sin ella.
+
+> Es el aviso (`WARN`) que aparece en la consola desde el paso 0.
+
+### 6.1. Rompemos la API
+
+Añade al final de `application.properties`:
+
+```properties
+# Recomendado en una API REST: la sesión de Hibernate no sigue abierta durante toda la petición
+spring.jpa.open-in-view=false
+```
+
+Reinicia (el `WARN` ha desaparecido) y lanza `GET /api/v1/pokemon`: **500**. En la consola verás una `LazyInitializationException`, con un mensaje parecido a `Could not initialize proxy [...Entrenador#1] - no session`.
+
+Lanza todas las peticiones de `liga.http` y **apunta cuáles fallan**. No fallan todas. ¿Qué tienen en común las que fallan?
+
+### 6.2. ¿Por qué falla?
+
+Hibernate solo puede cargar una relación `LAZY` mientras la **sesión** (la conexión con la BD) está abierta. Mira el mapper:
+
+```java
+pokemon.getEntrenador().getNombre()   // el entrenador es LAZY: hay que ir a la BD a por el nombre
+```
+
+La pregunta es: **¿está abierta la sesión cuando el controlador llama al mapper?**
+
+| | `open-in-view=true` (pasos 0–5) | `open-in-view=false` |
+|---|---|---|
+| Cuándo se abre la sesión | Al llegar la petición | Al entrar en el repositorio (o en un método `@Transactional`) |
+| Cuándo se cierra | Al enviar la respuesta | Al salir de ese método |
+| El mapper, llamado desde el controlador | Funciona: la sesión sigue abierta | `LazyInitializationException`: la sesión ya se ha cerrado |
+
+**¿Por qué desactivarlo, si con `true` funciona?**
+
+- **Con `true`, la conexión a la BD queda retenida hasta el final de la petición.** Con mucho tráfico se agotan las conexiones disponibles.
+- **Esconde consultas fuera del servicio.** El mapper del controlador lanzaba `select` sin que nos diéramos cuenta.
+- **Mejor desde el principio del desarrollo.** Si solo se cambia en producción, los errores aparecen allí.
+
+### 6.3. La solución: `@Transactional` y el mapper en el servicio
+
+Necesitamos que la conversión a DTO ocurra **mientras la sesión está abierta**. Para eso:
+
+1. **El servicio abre la sesión con `@Transactional`.** La sesión dura todo el método del servicio, no solo la llamada al repositorio.
+2. **El mapper pasa al servicio.** El servicio convierte a DTO dentro de ese método y el controlador recibe datos ya listos.
+
+**Esto cambia nuestra convención:**
+
+| | Hasta el paso 5 | Desde el paso 6 |
+|---|---|---|
+| El controlador | Recibe entidades del servicio y usa el mapper | Recibe y envía DTO; ya no conoce las entidades ni el mapper |
+| El servicio | Recibe y devuelve entidades | Recibe y devuelve DTO; usa el mapper y el repositorio |
+| Las entidades | Llegan hasta el controlador | No salen del servicio |
+
+Es la forma más habitual en empresa: **las entidades no salen de la capa de servicio**. El controlador solo habla HTTP y DTO.
+
+**`@Transactional` en el servicio:**
+
+```java
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)   // todos los métodos: sesión abierta, solo lectura
+public class PokemonService {
+
+    @Transactional                // los que escriben: sesión abierta y con permiso de escritura
+    public PokemonResponse capturar(PokemonRequest request) { ... }
+}
+```
+
+| Anotación | Dónde | Para qué |
+|---|---|---|
+| `@Transactional(readOnly = true)` | En la clase | Todos los métodos abren la sesión. Al ser de solo lectura, Hibernate no busca cambios que guardar. |
+| `@Transactional` | En los métodos que escriben (`capturar`, `entrenar`, `liberar`) | Sustituye a la de la clase: permite `insert`, `update` y `delete`. |
+
+> `@Transactional` está en `org.springframework.transaction.annotation` (no uses la de `jakarta.transaction`).
+
+### 6.4. Ejemplo resuelto: `GET /api/v1/pokemon`
+
+**`PokemonService`**: inyecta el mapper y devuelve DTO.
+
+```java
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PokemonService {
+
+    private final PokemonRepository pokemonRepository;
+    private final EntrenadorRepository entrenadorRepository;
+    private final PokemonMapper pokemonMapper;
+
+    // Devolvemos DTO: el mapper usa getEntrenador().getNombre() (LAZY) y necesita la sesión abierta
+    public List<PokemonResponse> listar() {
+        return pokemonRepository.findAll().stream()
+                .map(pokemonMapper::toDto)
+                .toList();
+    }
+}
+```
+
+**`PokemonRestController`**: ya no necesita el mapper.
+
+```java
+@RestController
+@RequestMapping("/api/v1/pokemon")
+@RequiredArgsConstructor
+public class PokemonRestController {
+
+    private final PokemonService pokemonService;
+
+    @GetMapping
+    public ResponseEntity<List<PokemonResponse>> listar() {
+        return ResponseEntity.ok(pokemonService.listar());
+    }
+}
+```
+
+> **`.stream().map(pokemonMapper::toDto).toList()`** recorre la lista de entidades, convierte cada una con el mapper y devuelve la lista de DTO. Es lo mismo que el bucle que teníamos en el controlador:
+>
+> ```java
+> List<PokemonResponse> respuesta = new ArrayList<>();
+> for (Pokemon pokemon : pokemonRepository.findAll()) {
+>     respuesta.add(pokemonMapper.toDto(pokemon));
+> }
+> return respuesta;
+> ```
+>
+> `pokemonMapper::toDto` es una *referencia a método*: equivale a `pokemon -> pokemonMapper.toDto(pokemon)`.
+
+Reinicia y lanza `GET /api/v1/pokemon`: vuelve a funcionar.
+
+### 6.5. Refactoriza el resto de endpoints
+
+Sigue el mismo patrón con el resto. El controlador queda con una línea por método y el servicio pasa a tener estas firmas:
+
+| Endpoint | Método del servicio | `@Transactional` |
+|---|---|---|
+| `GET /api/v1/pokemon/{id}` | `PokemonResponse buscarPorId(Long id)` | El de la clase |
+| `POST /api/v1/pokemon` | `PokemonResponse capturar(PokemonRequest request)` | En el método |
+| `PUT /api/v1/pokemon/{id}` | `PokemonResponse entrenar(Long id, PokemonUpdateRequest request)` | En el método |
+| `DELETE /api/v1/pokemon/{id}` | `void liberar(Long id)` | En el método |
+| `GET /api/v1/entrenadores` | `List<EntrenadorResponse> listar()` (en `EntrenadorService`) | El de la clase |
+| Los endpoints de los retos de los pasos 3, 4 y 5 | Los que tengas, con el mismo cambio | Según lean o escriban |
+
+Pistas:
+
+- `entrenar` y `liberar` necesitan la **entidad**, no el DTO. Crea en el servicio un método privado `Pokemon obtenerEntidad(Long id)` que la busque o lance `RecursoNoEncontradoException`, y úsalo también en `buscarPorId`.
+- `capturar` recibe ahora el `PokemonRequest` entero: el servicio llama a `toModelEntity`, pone la fecha, usa el *helper* `addPokemon` y devuelve el DTO del Pokémon guardado.
+- `EntrenadorService` también lleva `@Transactional(readOnly = true)` en la clase: su mapper usa `getPokemon().size()`, que también es `LAZY`.
+
+Cuando termines, lanza otra vez todas las peticiones de `liga.http`: los resultados tienen que ser los mismos que al final del paso 5.
+
+**Pregunta:** la clase ya tiene `@Transactional(readOnly = true)`. ¿Qué pasaría si se te olvida poner `@Transactional` en `liberar`?
+
+<details>
+<summary>Ver respuesta</summary>
+
+`liberar` heredaría el modo de **solo lectura** de la clase. Hibernate no enviaría los cambios a la BD: el `DELETE` no llegaría a ejecutarse y la API respondería **204 sin haber borrado nada**. No hay ningún error en la consola, por eso es tan peligroso.
+
+Compruébalo: quita la anotación, libera un Pokémon y luego consúltalo con un `GET`.
+
+</details>
+
+**Pregunta:** ¿por qué en `liberar` no hace falta llamar a `removePokemon`?
+
+<details>
+<summary>Ver respuesta</summary>
+
+- **La fila se borra desde `Pokemon`, que es el lado propietario** (tiene la clave ajena `entrenador_id`). La lista de `Entrenador` es `mappedBy`: solo un reflejo en memoria.
+- **No queda ninguna lista desactualizada:** `liberar` no carga la lista del entrenador, y cada petición trabaja con entidades nuevas.
+
+`removePokemon` sí tendría sentido si, en la misma transacción, siguiéramos usando `entrenador.getPokemon()` después de borrar.
+
+</details>
+
+> **AVANZADO.** La API ya no falla, pero `GET /api/v1/entrenadores` sigue lanzando una `select` por cada entrenador para contar sus Pokémon (el problema N+1 del paso 3). Y en `entrenar`, dentro de un método `@Transactional`, el `save()` ya no hace falta: Hibernate guarda solo los cambios de las entidades que ha cargado (*dirty checking*). Lo vemos en el paso 11.
+
+---
+
 ## En construcción....
 
 Siguientes pasos pendientes de documentar.
 
-### Paso 6. Tests
+### Paso 7. Tests
 
 - Tests de repositorio con `@DataJpaTest`.
-- Tests del controlador con MockMvc: códigos de estado y JSON de respuesta.
+- Tests del controlador con MockMvc: códigos de estado y JSON de respuesta. Gracias al paso 6, el servicio simulado devuelve DTO.
 
 Los starters de test los añade Initializr al elegir las dependencias. Ojo: en Spring Boot 4 los tests van en starters separados (`spring-boot-starter-data-jpa-test`, `spring-boot-starter-webmvc-test`...) y `@DataJpaTest` y `@WebMvcTest` han cambiado de paquete, así que los `import` de los tutoriales de Spring Boot 3 no compilan.
 
-### Paso 7. Consultas y paginación
+> `@DataJpaTest` abre una transacción en cada test: una relación `LAZY` nunca falla dentro de un test de repositorio, aunque falle en la aplicación.
+
+### Paso 8. Consultas y paginación
 
 - Consultas derivadas: `findByEntrenadorNombre`, `findByNivelGreaterThanEqual`, `findByEspecieContainingIgnoreCase`.
 - `@Query` con JPQL: los Pokémon de una ciudad.
 - `GET /api/v1/pokemon?especie=pika&nivelMin=20&page=0&size=5&sort=nivel,desc` con `Pageable` y `Page`.
 - No devolvemos `Page` tal cual (Spring Data avisa de que su JSON no es estable): un `record` propio para la página o `PagedModel`.
 
-### Paso 8. Seguridad con JWT
+### Paso 9. Seguridad con JWT
 
 - Relación **1:1** Usuario ↔ Entrenador.
 - `UserDetailsService` propio (adaptador, como en la UT02).
@@ -1421,7 +1604,7 @@ Los starters de test los añade Initializr al elegir las dependencias. Ojo: en S
 - Tests con `jwt()` de `spring-security-test`.
 - Anexo opcional: destripar un filtro JWT escrito a mano para ver qué hace Spring por nosotros.
 
-### Paso 9. Documentación con Swagger/OpenAPI
+### Paso 10. Documentación con Swagger/OpenAPI
 
 Documentación automática de la API y prueba de los endpoints desde el navegador, incluido el envío del token.
 
@@ -1431,14 +1614,14 @@ Documentación automática de la API y prueba de los endpoints desde el navegado
 
 Esto es lo que se construye en cada paso. Se irá redactando a medida que avancemos.
 
-### Paso 10. Carga perezosa a fondo
+### Paso 11. Rendimiento con JPA
 
-- Qué es `open-in-view` y por qué en la Fase I nunca ha saltado una `LazyInitializationException`.
-- Ponemos `spring.jpa.open-in-view=false` y vemos cómo fallan los mappers del paso 3.
-- Soluciones: `@Transactional` en el servicio y `JOIN FETCH`.
-- El problema N+1 que contamos en el paso 3 y cómo resolverlo.
+- El problema N+1 que contamos en el paso 3: por qué sigue ahí después del paso 6.
+- `JOIN FETCH` y `@EntityGraph` para traer las relaciones en una sola consulta.
+- Contar sin cargar la lista: `numPokemon` con una consulta `COUNT`.
+- *Dirty checking*: por qué sobra el `save()` dentro de un método `@Transactional`.
 
-### Paso 11. La Pokédex con PokeAPI
+### Paso 12. La Pokédex con PokeAPI
 
 Nuevas entidades `Especie` (número de Pokédex, nombre, imagen, estadísticas base) y `Tipo` (fuego, agua, planta...), con relación **N:M**. `Pokemon.especie` deja de ser un texto y pasa a ser un `@ManyToOne` a `Especie`.
 
@@ -1451,17 +1634,17 @@ Conceptos:
 - **Caché en nuestra BD**: PokeAPI pide no repetir llamadas, porque sus datos no cambian. Importamos una vez y después consultamos nuestra BD.
 - Qué devolver si PokeAPI falla o la especie no existe (404 frente a 502).
 
-### Paso 12. Gimnasios y combates
+### Paso 13. Gimnasios y combates
 
 Nueva entidad `Gimnasio` (nombre, ciudad, tipo, líder, medalla). Un entrenador se enfrenta a un gimnasio: la entidad intermedia `Combate` guarda la **fecha** y el **resultado**. Ya no vale `@ManyToMany`: la tabla intermedia tiene datos propios, así que se convierte en una entidad con dos `@ManyToOne`.
 
 Reglas de negocio con **409 Conflict**: no puedes retar a un gimnasio cuya medalla ya tienes, ni combatir sin Pokémon.
 
-### Paso 13. Transacciones: el intercambio
+### Paso 14. Transacciones: el intercambio
 
 `POST /api/v1/intercambios` con dos Pokémon de entrenadores distintos: cada uno pasa al otro entrenador y se guarda el `Intercambio` con su fecha. **O se hace todo o no se hace nada**: provocaremos un error a mitad del intercambio para ver cómo `@Transactional` deshace los cambios (*rollback*).
 
-### Paso 14. Informes
+### Paso 15. Informes
 
 JPQL con `GROUP BY`, `COUNT` y resultados directamente en un `record`:
 
@@ -1469,6 +1652,6 @@ JPQL con `GROUP BY`, `COUNT` y resultados directamente en un `record`:
 - Tipos más capturados.
 - Pokémon más usados en combates ganados.
 
-### Paso 15. MySQL con Docker Compose
+### Paso 16. MySQL con Docker Compose
 
 Cambiamos H2 por MySQL en un contenedor: una dependencia y `application.properties`, **sin tocar ni una línea de Java**. Es la mejor demostración de para qué sirve JPA.
