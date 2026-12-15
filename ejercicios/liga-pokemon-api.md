@@ -1066,7 +1066,8 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
 | `PATCH` | Solo los campos que cambian | Se deja como estaba |
 | `DELETE` | Nada | — |
 
-> En esta práctica usamos `PUT`. `PATCH` es más cómodo para el cliente, pero obliga a distinguir en el servidor entre "no me lo has enviado" y "quiero borrarlo" (`null`).
+
+> En esta práctica usamos `PUT`. `PATCH` también es muy habitual en APIs reales; lo trabajaremos en otros ejemplos.
 
 ### 4.5. Prueba con el fichero `.http`
 
