@@ -14,6 +14,7 @@ Una **API REST** es una interfaz que permite que distintos sistemas de software 
 - [De MVC a API REST: seguimos con Spring MVC](./conceptos/de-mvc-a-api-rest.md)
 - [API REST](./conceptos/API-REST.md)
 - [JWT](./conceptos/JWT.md)
+- [Inyección de dependencias. Concurrencia](./conceptos/inyeccion-dependencias-e-hilos.md)
 
 
 ## Práctica
