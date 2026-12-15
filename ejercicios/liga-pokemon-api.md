@@ -1053,7 +1053,9 @@ public ResponseEntity<Void> liberar(@PathVariable Long id) {
 
 **¿Por qué 201 y no 200?** Porque el `POST` **crea** un recurso. El cliente recibe en `Location` la dirección donde consultarlo (`GET /api/v1/pokemon/8`) y en el cuerpo, el Pokémon ya creado con su `id`.
 
-> **¿Y la cabecera `Location`?** Es la forma estándar de indicar dónde está el recurso recién creado. Como el cuerpo ya trae el Pokémon con su `id`, un cliente como Angular normalmente trabajará con el cuerpo e ignorará la cabecera. Si alguna vez quisiera leerla desde otro origen (por ejemplo, Angular en el puerto 4200 y la API en el 8080), el navegador la ocultará por CORS hasta que la API la exponga con `exposedHeaders = "Location"`.
+> **¿Y la cabecera `Location`?** Es la forma estándar de indicar dónde está el recurso recién creado. Como el cuerpo ya trae el Pokémon con su `id`, un cliente como Angular normalmente usará el cuerpo e ignorará la cabecera.
+>
+> Si quisiera leerla estando en otro origen (Angular en el puerto 4200 y la API en el 8080), la cabecera **llega** (se ve en las DevTools), pero el navegador **no deja que el código la lea**: por CORS, solo se pueden leer unas pocas cabeceras básicas, como `Content-Type`. Para permitirlo, la API tiene que añadir `exposedHeaders = "Location"` en su configuración de CORS (paso 9).
 
 **PUT reemplaza.** El `PUT` envía **todos** los campos modificables, no solo los que cambian. Si el JSON no trae `apodo`, el apodo pasa a `null`:
 
