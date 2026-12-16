@@ -1163,16 +1163,6 @@ El 400 lo genera Spring solo y se parece a esto:
 
 Un cliente (una app de Angular, Postman...) no sabe qué corregir. Lo arreglamos en el paso 5.
 
-**Pregunta:** el entrenador 99 no existe. ¿El 404 es el código adecuado? La URL `/api/v1/pokemon` sí existe...
-
-<details>
-<summary>Ver respuesta</summary>
-
-Es un tema discutido. Hay quien devuelve **400** o **422 Unprocessable Content** cuando lo que no existe es algo que viene **dentro del cuerpo**, y reserva el 404 para cuando no existe el recurso de **la URL**.
-
-En esta práctica usamos 404 en los dos casos para no multiplicar excepciones: `RecursoNoEncontradoException` significa "algo que has pedido no existe", y el mensaje de error dice qué. Lo importante es **ser coherentes** en toda la API.
-
-</details>
 
 ### Retos del paso 4
 
