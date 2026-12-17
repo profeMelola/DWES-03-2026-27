@@ -1216,6 +1216,8 @@ Cada API podría inventarse su propio JSON de error, pero existe un estándar: e
 }
 ```
 
+> El campo **instance** es opcional y no lo vamos a usar. Nuestra versión, Spring Boot 4.2.0, utiliza Spring Framework 7.1.0, que ya no lo rellena automáticamente. En versiones anteriores aparecía con la ruta de la petición.       
+
 | Campo | Qué es | Quién lo pone |
 |---|---|---|
 | `type` | URI que identifica el tipo de error. Si no hay documentación, `about:blank` | Spring, por defecto |
@@ -1252,11 +1254,7 @@ public class GlobalExceptionHandler {
 | `ProblemDetail.forStatusAndDetail(...)` | Crea el `ProblemDetail` con el código y el `detail`. |
 | `ex.getMessage()` | El texto que pusimos al lanzar la excepción en el servicio. |
 
-> **¿Y la convención de `ResponseEntity`?** Es para los **endpoints**. Los manejadores de error devuelven directamente `ProblemDetail`: el código de estado ya va dentro (`HttpStatus.NOT_FOUND`) y Spring lo usa para la respuesta.
 
-Reinicia y repite `GET /api/v1/pokemon/999`: ahora es un 404 con el JSON del apartado anterior. Prueba también el `POST` con el entrenador 99 y el `DELETE` del Pokémon 999: **sin tocar ni el controlador ni el servicio**, los tres errores son 404.
-
-> Hemos tenido que escribir el mensaje del `detail` una sola vez: en el servicio, al lanzar la excepción. Por eso merece la pena que los mensajes sean claros y digan qué id no existe.
 
 ### 5.4. Errores de validación
 
@@ -1295,7 +1293,6 @@ Respuesta del `POST` con datos no válidos:
   "title": "Datos no válidos",
   "status": 400,
   "detail": "La petición tiene 2 campo(s) no válido(s)",
-  "instance": "/api/v1/pokemon",
   "errores": {
     "especie": "La especie es obligatoria",
     "nivel": "El nivel máximo es 100"
@@ -1342,22 +1339,6 @@ public ProblemDetail manejarJsonNoValido(HttpMessageNotReadableException ex) {
 
 > `HttpMessageNotReadableException` está en `org.springframework.http.converter`.
 
-**Pregunta:** ¿por qué no añadimos un `@ExceptionHandler(Exception.class)` que lo capture todo y nos ahorre ir excepción por excepción?
-
-<details>
-<summary>Ver respuesta</summary>
-
-Porque capturaría **también las excepciones que Spring ya gestiona bien**. Por ejemplo:
-
-| Petición | Spring responde | Con `Exception.class` en nuestro manejador |
-|---|---|---|
-| `GET /api/v1/rutaquenoexiste` | 404 | 500 |
-| `PATCH /api/v1/pokemon/1` (no existe ese método) | 405 Method Not Allowed | 500 |
-| `GET /api/v1/pokemon/abc` (el id no es un número) | 400 | 500 |
-
-Si en algún momento queremos un manejador "para todo lo demás" (por ejemplo, para no enseñar nunca un error interno), la forma correcta es que `GlobalExceptionHandler` herede de `ResponseEntityExceptionHandler`: esa clase de Spring ya convierte en `ProblemDetail` todas las excepciones del propio Spring con su código correcto. Lo dejamos como ampliación.
-
-</details>
 
 ### 5.6. Prueba con el fichero `.http`
 
@@ -1373,7 +1354,6 @@ Vuelve a lanzar todas las peticiones de `liga.http`. Resultado esperado:
 
 Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + un método en el manejador**. En el paso 13 usaremos el mismo patrón para el 409 Conflict de las reglas de negocio.
 
-> **Compruébalo en tu proyecto.** Spring rellena `instance` automáticamente con la ruta de la petición. Si en tu versión no aparece, añade en cada manejador un parámetro `HttpServletRequest request` y `problema.setInstance(URI.create(request.getRequestURI()))`.
 
 
 ---
