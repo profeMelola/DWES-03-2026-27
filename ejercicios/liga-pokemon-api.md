@@ -1362,6 +1362,8 @@ Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + u
 
 Hasta ahora todo funciona gracias a una configuración que Spring Boot activa por defecto: `open-in-view`. En este paso la desactivamos, vemos qué se rompe, entendemos por qué y **refactorizamos** la API para que funcione sin ella.
 
+ > `open-in-view` mantiene abierto el EntityManager (la sesión de Hibernate) durante toda la petición HTTP. Con false, se cierra al terminar la transacción, que en nuestro caso es cada llamada al repositorio, porque los servicios no usan @Transactional. 
+
 > Es el aviso (`WARN`) que aparece en la consola desde el paso 0.
 
 ### 6.1. Rompemos la API
