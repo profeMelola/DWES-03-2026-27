@@ -1375,12 +1375,6 @@ Se acabaron los 500. A partir de ahora, **cada error nuevo es una excepción + u
 
 > **Compruébalo en tu proyecto.** Spring rellena `instance` automáticamente con la ruta de la petición. Si en tu versión no aparece, añade en cada manejador un parámetro `HttpServletRequest request` y `problema.setInstance(URI.create(request.getRequestURI()))`.
 
-### Retos del paso 5
-
-1. Termina el reto 2 del paso 4: crear un entrenador con un nombre repetido lanza `DataIntegrityViolationException`. Captúrala y devuelve un **409 Conflict** con el `detail` "Ya existe un entrenador con ese nombre". ¿Es mejor comprobarlo antes en el servicio (`existsByNombre`) y lanzar una excepción propia? ¿Por qué?
-2. `GET /api/v1/pokemon/abc` devuelve un 400 con el JSON de error por defecto de Spring. Averigua qué excepción se lanza (está en la consola) y añade un manejador que devuelva un `ProblemDetail` con el `detail` "El id debe ser un número".
-3. En el reto 4 del paso 4, borrar a Lucía fallaba. Haz que devuelva un 409 con un mensaje que explique que el entrenador todavía tiene Pokémon.
-4. Cambia el `type` del error 404 por una URI propia, por ejemplo `https://liga-pokemon.daw.es/errores/no-encontrado` (con `problema.setType(URI.create(...))`). ¿Para qué podría servirle al cliente?
 
 ---
 
