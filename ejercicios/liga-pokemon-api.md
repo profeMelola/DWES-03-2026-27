@@ -1505,24 +1505,7 @@ Sigue el mismo patrón con el resto. El controlador queda con una línea por mé
 | `GET /api/v1/entrenadores` | `List<EntrenadorResponse> listar()` (en `EntrenadorService`) | El de la clase |
 | Los endpoints de los retos de los pasos 3, 4 y 5 | Los que tengas, con el mismo cambio | Según lean o escriban |
 
-Pistas:
 
-- `entrenar` y `liberar` necesitan la **entidad**, no el DTO. Crea en el servicio un método privado `Pokemon obtenerEntidad(Long id)` que la busque o lance `RecursoNoEncontradoException`, y úsalo también en `buscarPorId`.
-- `capturar` recibe ahora el `PokemonRequest` entero: el servicio llama a `toModelEntity`, pone la fecha, usa el *helper* `addPokemon` y devuelve el DTO del Pokémon guardado.
-- `EntrenadorService` también lleva `@Transactional(readOnly = true)` en la clase: su mapper usa `getPokemon().size()`, que también es `LAZY`.
-
-Cuando termines, lanza otra vez todas las peticiones de `liga.http`: los resultados tienen que ser los mismos que al final del paso 5.
-
-**Pregunta:** la clase ya tiene `@Transactional(readOnly = true)`. ¿Qué pasaría si se te olvida poner `@Transactional` en `liberar`?
-
-<details>
-<summary>Ver respuesta</summary>
-
-`liberar` heredaría el modo de **solo lectura** de la clase. Hibernate no enviaría los cambios a la BD: el `DELETE` no llegaría a ejecutarse y la API respondería **204 sin haber borrado nada**. No hay ningún error en la consola, por eso es tan peligroso.
-
-Compruébalo: quita la anotación, libera un Pokémon y luego consúltalo con un `GET`.
-
-</details>
 
 **Pregunta:** ¿por qué en `liberar` no hace falta llamar a `removePokemon`?
 
@@ -1536,7 +1519,7 @@ Compruébalo: quita la anotación, libera un Pokémon y luego consúltalo con un
 
 </details>
 
-> **AVANZADO.** La API ya no falla, pero `GET /api/v1/entrenadores` sigue lanzando una `select` por cada entrenador para contar sus Pokémon (el problema N+1 del paso 3). Y en `entrenar`, dentro de un método `@Transactional`, el `save()` ya no hace falta: Hibernate guarda solo los cambios de las entidades que ha cargado (*dirty checking*). Lo vemos en el paso 11.
+> **AVANZADO.** La API ya no falla, pero `GET /api/v1/entrenadores` sigue lanzando una `select` por cada entrenador para contar sus Pokémon (el problema N+1 del paso 3). Lo vemos en el paso 11.
 
 ---
 
